@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><meta name="theme-color" content="#8acfc0"><title>猪猪冲冲澡</title><link rel="icon" href="mark.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css"></head>
+<body><main id="stage" aria-label="猪猪冲冲澡"><canvas id="view" aria-label="按住给小猪冲水，双指转身和缩放"></canvas>
+<div class="track" role="progressbar" aria-label="洁净度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="bottle"><div class="cork"></div><div class="glass"><div class="liquid" id="fill"></div><span id="percent">0<small>%</small></span></div><i class="shine"></i></div></div>
+<button id="audio" class="charm" type="button" aria-pressed="true" aria-label="关闭声音" title="声音"><img src="art/bell.png" alt=""><i></i></button>
+<button id="seek" class="seek" type="button" aria-label="找找残泥" hidden><img src="art/lens.png" alt=""><span>找残泥</span></button>
+<div id="cursor" hidden></div><div id="notice" role="status"></div>
+<div class="tools" role="group" aria-label="浴场道具"><button class="tool" id="wash" type="button" aria-pressed="true" aria-label="冲水"><i></i><img src="art/shower.png" alt=""><span>冲水</span></button><button class="tool" id="rotate" type="button" aria-pressed="false" aria-label="转身"><i></i><img src="art/turn.png" alt=""><span>转身</span></button></div>
+<div id="lesson" aria-hidden="true" hidden><b></b><span>按住冲水</span></div>
+<div id="win" hidden><button class="tool" id="again" type="button" aria-label="再洗一次"><i></i><img src="art/replay.png" alt=""><span>再洗一次</span></button></div>
+</main><script type="module" src="game.js"></script></body></html>

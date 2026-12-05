@@ -1,0 +1,14 @@
+"""Package the same built game as a self-contained offline HTML for private delivery."""
+from pathlib import Path
+from base64 import b64encode
+import sys
+out=Path(sys.argv[1])
+html=Path('index.html').read_text()
+logo='data:image/svg+xml;base64,'+b64encode(Path('mark.svg').read_bytes()).decode()
+html=html.replace('mark.svg',logo).replace('<link rel="stylesheet" href="style.css">','<style>'+Path('style.css').read_text()+'</style>')
+for icon in Path('art').glob('*.png'):
+ html=html.replace(str(icon),'data:image/png;base64,'+b64encode(icon.read_bytes()).decode())
+script=Path('game.js').read_text().replace('</script','<\\/script')
+html=html.replace('<script type="module" src="game.js"></script>','<script type="module">'+script+'</script>')
+html=html.replace('</html>','<!--\n'+Path('THIRD_PARTY_LICENSES.txt').read_text().replace('--','—')+'\n-->\n</html>')
+out.write_text(html)

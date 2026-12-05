@@ -1,0 +1,17 @@
+{
+  "name": "pig-wash-3d",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "An original, touch-first Three.js bath for a little pig.",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "three": "0.180.0",
+    "three-mesh-bvh": "0.9.2"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}
