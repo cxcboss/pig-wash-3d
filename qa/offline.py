@@ -9,6 +9,8 @@ html=html.replace('mark.svg',logo).replace('<link rel="stylesheet" href="style.c
 for icon in Path('art').glob('*.png'):
  html=html.replace(str(icon),'data:image/png;base64,'+b64encode(icon.read_bytes()).decode())
 script=Path('game.js').read_text().replace('</script','<\\/script')
+for plate in Path('art').glob('*.webp'):
+ script=script.replace(str(plate),'data:image/webp;base64,'+b64encode(plate.read_bytes()).decode())
 html=html.replace('<script type="module" src="game.js"></script>','<script type="module">'+script+'</script>')
 html=html.replace('</html>','<!--\n'+Path('THIRD_PARTY_LICENSES.txt').read_text().replace('--','—')+'\n-->\n</html>')
 out.write_text(html)

@@ -2,14 +2,17 @@ import * as T from 'three';
 import { makePig,dirtAt } from './pig.js';
 import { victoryTowel } from './garden.js';
 import { bath } from './bath.js';
+import { SoftwareBath } from './software.js';
 import { soundscape,waterworks } from './effects.js';
 const $=id=>document.getElementById(id),canvas=$('view'),stage=$('stage'),clamp=T.MathUtils.clamp;
 const v=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 let renderer;
 try{renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})}
-catch{ $('notice').textContent='请开启浏览器的硬件加速，并重新打开汤屋。';throw new Error('WebGL 2 unavailable')}
+catch{ renderer=new SoftwareBath(canvas) }
+if(renderer.isWebGLRenderer){
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
 renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
+}
 const scene=new T.Scene();scene.background=new T.Color('#a4d6ce');
 const cam=new T.OrthographicCamera(-3,3,2,-2,.1,55);
 cam.position.set(0,4.74,18);cam.lookAt(0,1.19,0);cam.updateMatrixWorld();
@@ -17,8 +20,9 @@ scene.add(new T.HemisphereLight('#fff2d9','#c7ad9a',1.78));
 const sun=new T.DirectionalLight('#fff1d7',2.55);sun.position.set(-3.6,6.5,4.5);sun.target.position.y=.65;sun.castShadow=true;
 Object.assign(sun.shadow.camera,{left:-4.5,right:4.5,top:4.5,bottom:-4.5,near:.1,far:16});sun.shadow.mapSize.set(768,768);sun.shadow.bias=-.00036;sun.shadow.normalBias=.017;scene.add(sun,sun.target);
 const rim=new T.DirectionalLight('#e9faff',1.28);rim.position.set(3,3,-2.2);scene.add(rim);
-const room=bath(scene),pig=makePig(),fx=waterworks(scene),sound=soundscape();scene.add(pig.group);const towel= victoryTowel(pig.group);
+const room=renderer.isWebGLRenderer?bath(scene):null,pig=makePig(),fx=waterworks(scene),sound=soundscape();scene.add(pig.group);const towel= victoryTowel(pig.group);
 const {g,p,n,skin,weights,dirt,group}=pig;
+if(!room)renderer.pig=pig;
 let shadowYaw=Infinity,shadowPitch=Infinity,shadowLift=Infinity;
 let yaw=.63,pitch=0,tyaw=.63,tpitch=0,zoom=1,goalZoom=1,travel=0,mode='wash',won=false,total=0,remaining=0,progress=0,seed=.72,gameNo=0;
 let hintNumber=0;const visits=new Map();
@@ -35,11 +39,13 @@ const touches=new Map();let gesture=null,lock=false,startAt=0,quiet=true;
 const ray=new T.Raycaster();ray.firstHitOnly=true;const ndc=new T.Vector2(),local=v(),toCam=v(),normal=v(),delta=v(),dirWorld=v(),basisInv=new T.Quaternion(),q=new T.Quaternion(),source=v(),end=v(),worldNormal=v(),pointTemp=v(),testRay=new T.Ray();
 const plane=new T.Plane(v(0,0,1),0),forward=v(0,0,-1).applyQuaternion(cam.quaternion),up=v(0,1,0).applyQuaternion(cam.quaternion),right=v(1,0,0);
 let rect,frameHeight=4;
-function size(){rect=canvas.getBoundingClientRect();let aspect=rect.width/rect.height;room.layout(aspect);frameHeight=Math.max(3.66,3.22/aspect);cam.left=-frameHeight*aspect/2;cam.right=-cam.left;cam.top=frameHeight/2;cam.bottom=-cam.top;cam.zoom=zoom;cam.updateProjectionMatrix();renderer.setSize(rect.width,rect.height,false)}
+function size(){rect=canvas.getBoundingClientRect();let aspect=rect.width/rect.height;room?.layout(aspect);frameHeight=Math.max(3.66,3.22/aspect);cam.left=-frameHeight*aspect/2;cam.right=-cam.left;cam.top=frameHeight/2;cam.bottom=-cam.top;cam.zoom=zoom;cam.updateProjectionMatrix();renderer.setSize(rect.width,rect.height,false)}
 new ResizeObserver(size).observe(stage);window.addEventListener('resize',size);size();
 const supports=[];for(let i=0;i<p.count;i+=43)supports.push(v().fromBufferAttribute(p,i));
 function pose(dt){
  let k=1-Math.exp(-dt*13);yaw+=(tyaw-yaw)*k;pitch+=(tpitch-pitch)*k;zoom+=(goalZoom-zoom)*k;
+ if(Math.abs(yaw-tyaw)<.00001)yaw=tyaw;
+ if(Math.abs(pitch-tpitch)<.00001)pitch=tpitch;
  cam.zoom=zoom;cam.updateProjectionMatrix();
  group.rotation.set(pitch,yaw,0,'XYZ');q.copy(group.quaternion);
  let floor=1;for(const pt of supports){pointTemp.copy(pt).applyQuaternion(q);floor=Math.min(floor,pointTemp.y)}
@@ -49,8 +55,8 @@ function pose(dt){
  group.position.set(0,.17-floor+bounce,0);group.updateMatrixWorld(true);basisInv.copy(q).invert();
  const blink=Math.pow(Math.max(0,Math.cos(time*1.35+1.7)),110),squint=(hit&&aiming?.32:0)+(won?.23:0);
  for(let e of pig.eyes)e.scale.y=1-.88*blink-squint*(1-blink);
- if(Math.abs(yaw-shadowYaw)+Math.abs(pitch-shadowPitch)+Math.abs(bounce-shadowLift)>.012){renderer.shadowMap.needsUpdate=true;shadowYaw=yaw;shadowPitch=pitch;shadowLift=bounce}
- room.tick(time);room.contact.material.opacity=1-bounce*.8;room.contact.rotation.z=-yaw;
+ if(room&&Math.abs(yaw-shadowYaw)+Math.abs(pitch-shadowPitch)+Math.abs(bounce-shadowLift)>.012){renderer.shadowMap.needsUpdate=true;shadowYaw=yaw;shadowPitch=pitch;shadowLift=bounce}
+ if(room){room.tick(time);room.contact.material.opacity=1-bounce*.8;room.contact.rotation.z=-yaw;}
 }
 function reset(){
  gameNo++;if(gameNo>1)seed=(seed+1.94)%6.28;won=false;nextHint=null;hintNumber=0;visits.clear();remaining=total=0;progress=-1;travel=0;tyaw=yaw=.63;tpitch=pitch=0;goalZoom=zoom=1;
@@ -67,15 +73,34 @@ function inputTarget(){ndc.set(x/rect.width*2-1,1-y/rect.height*2);ray.setFromCa
  else ray.ray.intersectPlane(plane,end);
  source.copy(end).addScaledVector(right,.62).addScaledVector(up,-.59).addScaledVector(forward,-.95);source.y=Math.max(.68,source.y);
 }
+// Per-view visibility is identical for repeated hits while the camera and pig are still.
+const visibility=new Int8Array(p.count);
+let testedYaw=NaN,testedPitch=NaN;
+const washRadius=.405,surfaceCells=new Map();
+const cellKey=(x,y,z)=>x+y*64+z*4096;
+for(let i=0;i<p.count;i++){
+ const cell=cellKey(Math.floor(p.getX(i)/washRadius),Math.floor(p.getY(i)/washRadius),Math.floor(p.getZ(i)/washRadius));
+ let indices=surfaceCells.get(cell);if(!indices){indices=[];surfaceCells.set(cell,indices)}indices.push(i);
+}
+function nearbyVertices(point,visit){
+ const bx=Math.floor(point.x/washRadius),by=Math.floor(point.y/washRadius),bz=Math.floor(point.z/washRadius);
+ for(let z=bz-1;z<=bz+1;z++)for(let y=by-1;y<=by+1;y++)for(let x=bx-1;x<=bx+1;x++){
+  const indices=surfaceCells.get(cellKey(x,y,z));if(indices)for(const i of indices)visit(i);
+ }
+}
 function scrub(dt){
  if(!hit)return;toCam.copy(forward).negate().applyQuaternion(basisInv).normalize();testRay.direction.copy(toCam);
- const radius=.405,rs=radius*radius,tree=g.boundsTree;let loss=0;
- for(let i=0;i<p.count;i++){if(dirt[i]<=0)continue;let dx=p.getX(i)-local.x,dy=p.getY(i)-local.y,dz=p.getZ(i)-local.z,dd=dx*dx+dy*dy+dz*dz;if(dd>rs)continue;
- normal.fromBufferAttribute(n,i);if(normal.dot(toCam)<.065)continue;
- testRay.origin.fromBufferAttribute(p,i).addScaledVector(normal,.0025).addScaledVector(toCam,.001);
- if(tree.raycastFirst(testRay,T.DoubleSide,.001,4))continue;
- let amount=Math.min(dirt[i],dt*2.95*(1-dd/rs));dirt[i]-=amount;loss+=amount*weights[i];
+ if(yaw!==testedYaw||pitch!==testedPitch){visibility.fill(0);testedYaw=yaw;testedPitch=pitch}
+ const rs=washRadius*washRadius,tree=g.boundsTree;let loss=0;
+ nearbyVertices(local,i=>{if(dirt[i]<=0)return;let dx=p.getX(i)-local.x,dy=p.getY(i)-local.y,dz=p.getZ(i)-local.z,dd=dx*dx+dy*dy+dz*dz;if(dd>rs)return;
+ if(!visibility[i]){
+  normal.fromBufferAttribute(n,i);let exposed=normal.dot(toCam)>=.065;
+  if(exposed){testRay.origin.fromBufferAttribute(p,i).addScaledVector(normal,.0025).addScaledVector(toCam,.001);exposed=!tree.raycastFirst(testRay,T.DoubleSide,.001,4)}
+  visibility[i]=exposed?1:-1;
  }
+ if(visibility[i]<0)return;
+ let amount=Math.min(dirt[i],dt*2.95*(1-dd/rs));dirt[i]-=amount;loss+=amount*weights[i];
+ });
  if(loss>0){remaining=Math.max(0,remaining-loss);g.attributes.grime.needsUpdate=true;paintScore();if(nextHint!==null&&dirt[nextHint]<.08){nextHint=null;$('cursor').hidden=true}if(remaining/total<.0075){finish();return}}
  fx.splash(end,worldNormal,loss>.0007);sound.pop();if(time-lastHappy>6.5&&loss>.002){lastHappy=time;sound.happy()}
 }
