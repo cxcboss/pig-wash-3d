@@ -1,0 +1,15 @@
+{
+  "engine": "webkit",
+  "version": "26.5",
+  "simultaneousOrbitProgress": 0,
+  "stationaryAim": 9,
+  "whileOtherFingerRotated": 27,
+  "released": 27,
+  "turnPadFirst": true,
+  "rabbitPat": "垂露兔轻轻弹跳了一下",
+  "bearReaction": "栗子熊眯眼扭头",
+  "poolProgressBefore": 4,
+  "poolProgressAfter": 4,
+  "trusted": 8,
+  "errors": []
+}

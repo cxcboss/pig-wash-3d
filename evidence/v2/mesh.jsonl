@@ -1,0 +1,3 @@
+{"species":"pig","vertices":32178,"triangles":64356,"conflictingWinding":0,"edgesWithoutTwoFaces":0,"components":[32178]}
+{"species":"rabbit","vertices":26890,"triangles":53776,"conflictingWinding":0,"edgesWithoutTwoFaces":0,"components":[26890]}
+{"species":"bear","vertices":28136,"triangles":56268,"conflictingWinding":0,"edgesWithoutTwoFaces":0,"components":[28136]}

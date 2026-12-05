@@ -1,0 +1,22 @@
+{
+  "url": "https://cxcboss.github.io/pig-wash-3d/",
+  "commit": "c25a08eb5b6a8812ed0d4b7431d76de501efc8f4",
+  "assetCount": 15,
+  "matchedSHA256": {
+    "index.html": "d2a9eeb80e63d9f0a8231f43c6accf0c782464687022d7be3f62dac16c3c5ba4",
+    "style.css": "7a779ebdc8c8092fa25c3479e4e57aca9e23d97b0d47f42420a56512d92db2d6",
+    "mark.svg": "36b0934b683a4220711114ef758d2149b285a73445c404d63f6f0941b7f51966",
+    "game.js": "6ec0c471a5571cdb456601c900a7d08bf97e332edecc761b0706c15d69f91c46",
+    "art/bell.png": "9961546b337544e5e8e7f096bbbd2da349fd1eb729dafa2608c788f7ab569dd2",
+    "art/courtyard-middle.webp": "cec552a875dc46e12c7d5f366ad628b48cd9c7e9162cadda3be8c8557f486a36",
+    "art/courtyard-near.webp": "b488fee0dcf74f1fd07097582dc9fbb8d7b783bf7ef39b5d357d1448be7fcda8",
+    "art/courtyard-wide.webp": "da41fdfb929dc6dd92f8047c9df8dff5c87bb11e167f2b73e08fbf31ad2ae110",
+    "art/guest-bear.png": "6e49f775e38c789e28b8ddde10459c0a3ed98e5c5b45ff161e59321b2f541f6d",
+    "art/guest-pig.png": "e55a9afe8087de179d60664250bf88ce98ea9c27346dac97ebfb038cbcb49ebf",
+    "art/guest-rabbit.png": "beaf9b576868ad5d9fa8af2730fb949ee5f80afafb3f6a64de77c50983514852",
+    "art/lens.png": "55d8742842ea2ee788f1d78557744da6dc5d20898751ca571ad05528483248d2",
+    "art/replay.png": "f9a0030600902e949593695506e04acf59824591d9af3fc6bc317a080608ada6",
+    "art/shower.png": "802a31b4e21e67cf7ad8375e7229d4aeb381f118571f61e9aca560bacd2b318e",
+    "art/turn.png": "08b3d9ae978db270c5a99b6f316ffe5d09d554cb14e99c5dd8cc99e2b2b78664"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "engine": "webkit",
+  "version": "26.5",
+  "air": 0,
+  "stationary": [
+    11,
+    11
+  ],
+  "front_only": 33,
+  "sweeps": [
+    66,
+    89
+  ],
+  "hints": 2,
+  "complete": 100,
+  "replay": 0,
+  "viewport": [
+    320,
+    568
+  ],
+  "page_errors": []
+}

@@ -1,0 +1,22 @@
+{
+  "engine": "chromium",
+  "version": "143.0.7499.0",
+  "air": 0,
+  "stationary": [
+    10,
+    10
+  ],
+  "front_only": 33,
+  "sweeps": [
+    67,
+    89
+  ],
+  "hints": 2,
+  "complete": 100,
+  "replay": 0,
+  "viewport": [
+    320,
+    568
+  ],
+  "page_errors": []
+}

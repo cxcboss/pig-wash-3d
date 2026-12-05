@@ -1,0 +1,39 @@
+{
+  "maximumPermittedInset": 0.035,
+  "profiles": [
+    {
+      "species": "pig",
+      "poses": 4,
+      "paths": 2000,
+      "segments": 5477,
+      "body": 821,
+      "stone": 0,
+      "solid": 107,
+      "pool": 456,
+      "air": 616
+    },
+    {
+      "species": "rabbit",
+      "poses": 4,
+      "paths": 2000,
+      "segments": 5549,
+      "body": 634,
+      "stone": 0,
+      "solid": 163,
+      "pool": 457,
+      "air": 746
+    },
+    {
+      "species": "bear",
+      "poses": 4,
+      "paths": 2000,
+      "segments": 5529,
+      "body": 743,
+      "stone": 0,
+      "solid": 138,
+      "pool": 456,
+      "air": 663
+    }
+  ],
+  "penetrations": 0
+}
