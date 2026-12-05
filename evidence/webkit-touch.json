@@ -1,0 +1,67 @@
+{
+  "engine": "webkit",
+  "version": "26.5",
+  "twoFingerProgress": 0,
+  "twoFingerJetGainStarted": false,
+  "singleFingerJetGainStarted": true,
+  "afterHold": 2,
+  "released": 4,
+  "offsetPixels": 39,
+  "trustedTouchEvents": [
+    [
+      "pointerdown",
+      "touch",
+      true,
+      3
+    ],
+    [
+      "pointerdown",
+      "touch",
+      true,
+      4
+    ],
+    [
+      "gotpointercapture",
+      "touch",
+      true,
+      3
+    ],
+    [
+      "gotpointercapture",
+      "touch",
+      true,
+      4
+    ],
+    [
+      "pointerup",
+      "touch",
+      true,
+      3
+    ],
+    [
+      "pointerup",
+      "touch",
+      true,
+      4
+    ],
+    [
+      "pointerdown",
+      "touch",
+      true,
+      5
+    ],
+    [
+      "gotpointercapture",
+      "touch",
+      true,
+      5
+    ],
+    [
+      "pointerup",
+      "touch",
+      true,
+      5
+    ]
+  ],
+  "pageErrors": []
+}

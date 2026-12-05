@@ -1,0 +1,20 @@
+{
+  "url": "https://cxcboss.github.io/pig-wash-3d/?release=6d7b4f4",
+  "status": 200,
+  "bundle": "game.js?v=864aa0ae55f79823",
+  "engine": "143.0.7499.0",
+  "networkTransport": "HTTPS via curl with OS certificate validation",
+  "loaded": [
+    "/pig-wash-3d/",
+    "/pig-wash-3d/style.css",
+    "/pig-wash-3d/art/bell.png",
+    "/pig-wash-3d/art/lens.png",
+    "/pig-wash-3d/game.js",
+    "/pig-wash-3d/art/shower.png",
+    "/pig-wash-3d/art/turn.png",
+    "/pig-wash-3d/art/replay.png"
+  ],
+  "webgl2": true,
+  "progress": "3",
+  "pageErrors": []
+}

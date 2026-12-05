@@ -1,0 +1,19 @@
+{
+  "url": "https://cxcboss.github.io/pig-wash-3d/",
+  "commit": "6d7b4f4ab9f4c660e06f0bea0929d48bb0e18de8",
+  "assetCount": 12,
+  "matchedSHA256": {
+    "index.html": "bb7018071ac997afbc92dee87308d42f030469f5a898a28561251e48117a6822",
+    "style.css": "80f0117572e1e1528a8af27e836f2cc18ec7697941a540fbdcbb8f03787d1baa",
+    "mark.svg": "36b0934b683a4220711114ef758d2149b285a73445c404d63f6f0941b7f51966",
+    "game.js": "864aa0ae55f79823fb0adb30434b7a6e2ec6693725c8a79f9dc24b212d1258e3",
+    "art/bell.png": "9961546b337544e5e8e7f096bbbd2da349fd1eb729dafa2608c788f7ab569dd2",
+    "art/courtyard-middle.webp": "cec552a875dc46e12c7d5f366ad628b48cd9c7e9162cadda3be8c8557f486a36",
+    "art/courtyard-near.webp": "b488fee0dcf74f1fd07097582dc9fbb8d7b783bf7ef39b5d357d1448be7fcda8",
+    "art/courtyard-wide.webp": "da41fdfb929dc6dd92f8047c9df8dff5c87bb11e167f2b73e08fbf31ad2ae110",
+    "art/lens.png": "55d8742842ea2ee788f1d78557744da6dc5d20898751ca571ad05528483248d2",
+    "art/replay.png": "f9a0030600902e949593695506e04acf59824591d9af3fc6bc317a080608ada6",
+    "art/shower.png": "802a31b4e21e67cf7ad8375e7229d4aeb381f118571f61e9aca560bacd2b318e",
+    "art/turn.png": "08b3d9ae978db270c5a99b6f316ffe5d09d554cb14e99c5dd8cc99e2b2b78664"
+  }
+}
