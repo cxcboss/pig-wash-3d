@@ -7,8 +7,11 @@ import { soundscape,waterworks } from './effects.js';
 const $=id=>document.getElementById(id),canvas=$('view'),stage=$('stage'),clamp=T.MathUtils.clamp;
 const v=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 let renderer;
-try{renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})}
-catch{ renderer=new SoftwareBath(canvas) }
+if(new URLSearchParams(location.search).get('compat')==='1')renderer=new SoftwareBath(canvas);
+else{
+ try{renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})}
+ catch{renderer=new SoftwareBath(canvas)}
+}
 if(renderer.isWebGLRenderer){
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
 renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
