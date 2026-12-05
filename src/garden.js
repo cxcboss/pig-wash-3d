@@ -106,6 +106,7 @@ export function spring(world){
  const rocks=new T.Group();world.add(rocks);const gray=mat('#97a091'),grass=mat('#83a775');
  for(let i=0;i<6;i++){let x=(i<3?-1:1)*(2.69+(i%3)*.32);oval(rocks,gray,[x,.076,-1.36+(i%3)*.19],[.35+i%2*.16,.17+i%3*.07,.29]);oval(rocks,grass,[x-.02,.163+i%3*.056,-1.40+(i%3)*.19],[.27,.10,.21])}
  for(const prop of [bird,canopy,rocks,foam,...petals.map(entry=>entry[0]).filter(o=>o.isGroup)])batchProp(prop);
+ for(const mover of [bird,...petals.map(entry=>entry[0])])mover.userData.sprayMover=true;
  let tight=0;
  return {layout(a){tight=T.MathUtils.smoothstep(1.4-a,0,.8);canopy.position.set(-2.65+tight*.94,2.54+tight*.36,-1.72);canopy.scale.setScalar(1.15);},tick(t){
  clock.value=t;mist.forEach((o,i)=>{const u=(t*.105+i*.19)%1;const side=i%2?1:-1;o.position.set(side*(1.18+(i%3)*.37)+.13*Math.sin(t*.46+i),u*.82+.03,-.74+(i%3)*.22);o.scale.set(.34+.45*u,.14+.6*u,1);o.material.opacity=.19*Math.sin(u*Math.PI)});const bx=-1.98+tight*.82+.035*Math.sin(t*.49),bz=2.48+tight*.29;

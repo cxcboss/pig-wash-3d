@@ -76,7 +76,8 @@ export class SoftwareBath {
     if(force>.002&&ds<.9)push+=force*(-.067*Math.exp(-16*ds)+.013*Math.exp(-100*(Math.sqrt(ds)-.31)**2));
     const edge=clamp((d-.035)/.185,0,1),mix=edge*edge*(3-2*edge),tone=clamp(d*.82+.09+.09*Math.sin(x*18+3*Math.sin(z*8.5)+y*9),0,1);
     r+=(.42-.258*tone-r)*mix;green+=(.214-.14*tone-green)*mix;b+=(.115-.074*tone-b)*mix;
-    x+=nx*push;y+=ny*push;z+=nz*push;
+    x+=this.pig.earFlex.value*T.MathUtils.smoothstep(y,.61,1.55)*(.7+.3*Math.sign(x));
+    y+=this.pig.sniff.value*T.MathUtils.smoothstep(z,1.04,1.48);x+=nx*push;y+=ny*push;z+=nz*push;
    }
    let light=1,spec=0;
    if(!mat.isMeshBasicMaterial){
@@ -84,7 +85,7 @@ export class SoftwareBath {
     const inv=1/(Math.sqrt(ax*ax+ay*ay+az*az)||1);ax*=inv;ay*=inv;az*=inv;
     const diffuse=Math.max(0,-.42*ax+.75*ay+.51*az);
     light=.36+.15*ay+.85*diffuse+.14*Math.max(0,.6*ax+.5*ay-.62*az);
-    spec=.18*Math.pow(Math.max(0,-.27*ax+.56*ay+.78*az),36);
+    spec=(.15+(g.attributes.wetness?.getX(i)||0)*.16)*Math.pow(Math.max(0,-.27*ax+.56*ay+.78*az),36);
    }
    const j=i*6;verts[j]=(proj[0]*x+proj[4]*y+proj[8]*z+proj[12]+1)*w*.5;
    verts[j+1]=(1-proj[1]*x-proj[5]*y-proj[9]*z-proj[13])*h*.5;

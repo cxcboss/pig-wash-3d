@@ -16,9 +16,14 @@ with sync_playwright() as pw:
   page.set_viewport_size({'width':width,'height':height})
   page.wait_for_function('document.querySelector("#view").width===innerWidth && document.querySelector("#view").height===innerHeight',timeout=12000)
   page.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(r))))')
-  r=page.evaluate('''()=>{const c=document.querySelector('#view');const gl=c.getContext('webgl2');const rect=id=>{const r=document.getElementById(id).getBoundingClientRect();return [r.left,r.top,r.right,r.bottom]};return {screen:[innerWidth,innerHeight],buffer:[gl.drawingBufferWidth,gl.drawingBufferHeight],stage:rect('view'),buttons:['wash','rotate','audio'].map(rect),tutorialHidden:document.getElementById('lesson').hidden,scroll:[document.documentElement.scrollWidth,document.documentElement.scrollHeight]}}''')
+  r=page.evaluate('''()=>{const c=document.querySelector('#view');const gl=c.getContext('webgl2');const rect=id=>{const r=document.getElementById(id).getBoundingClientRect();return [r.left,r.top,r.right,r.bottom]};return {screen:[innerWidth,innerHeight],buffer:[gl.drawingBufferWidth,gl.drawingBufferHeight],stage:rect('view'),buttons:['wash','rotate','audio','guests'].map(rect),tutorialHidden:document.getElementById('lesson').hidden,scroll:[document.documentElement.scrollWidth,document.documentElement.scrollHeight]}}''')
   print(engine,r,flush=True);assert r['stage']==[0,0,width,height] and r['buffer']==[width,height] and r['scroll']==[width,height] and r['tutorialHidden']
   assert all(l>=0 and t>=0 and rr<=width+.1 and bb<=height+.1 for l,t,rr,bb in r['buttons']);rows.append(r)
-  page.screenshot(path=f'evidence/{engine}-layout-{width}x{height}.png')
+  page.locator('#guests').click()
+  choices=page.locator('[data-animal]').evaluate_all('(els)=>els.map(e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom]})')
+  assert len(choices)==3 and all(l>=0 and t>=0 and rr<=width+.1 and bb<=height+.1 for l,t,rr,bb in choices)
+  r['animalChoices']=choices
+  page.locator('#guests').click()
+  page.screenshot(path=f'evidence/v2/{engine}/layout-{width}x{height}.png')
  assert not errors,errors
- Path('evidence/'+engine+'-layout.json').write_text(json.dumps(rows,indent=2));b.close()
+ Path('evidence/v2/'+engine+'/layout.json').write_text(json.dumps(rows,indent=2));b.close()

@@ -3,7 +3,7 @@ from pathlib import Path
 import http.server,threading,os,sys,json,math,time
 from playwright.sync_api import sync_playwright
 os.environ['PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS']='1'
-out=Path('evidence/compat' if '--compat' in sys.argv else 'evidence');out.mkdir(parents=True,exist_ok=True)
+out=Path(os.environ.get('PIG_EVIDENCE','evidence/compat' if '--compat' in sys.argv else 'evidence'));out.mkdir(parents=True,exist_ok=True)
 class Quiet(http.server.SimpleHTTPRequestHandler):
  def log_message(self,*args):pass
 srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),Quiet)
@@ -14,11 +14,11 @@ with sync_playwright() as pw:
  b=getattr(pw,engine).launch(**args);ctx=b.new_context(viewport={'width':360,'height':640},has_touch=True,device_scale_factor=1)
  page=ctx.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
  compat='--compat' in sys.argv
- page.goto(f'http://127.0.0.1:{srv.server_port}/'+('?compat=1' if compat else ''));page.wait_for_timeout(700)
+ species=os.environ.get('PIG_GUEST','pig');assert species in ['pig','rabbit','bear']
+ page.goto(f'http://127.0.0.1:{srv.server_port}/?animal='+species+('&compat=1' if compat else ''));page.wait_for_timeout(700)
  assert not page.locator('#notice').inner_text()
  def score():return int(page.locator('.track').get_attribute('aria-valuenow'))
- def snap(s):
-  if '--no-images' not in sys.argv:page.screenshot(path=str(out/f'{engine}-{s}.png'))
+ def snap(s):page.screenshot(path=str(out/f'{engine}-{s}.png'))
  def pause(ms):page.wait_for_timeout(ms)
  box=page.locator('canvas').bounding_box();X,Y,W,H=[box[k] for k in ('x','y','width','height')]
  cx=X+W/2;cy=Y+H/2;pix=min(W/3.22,H/3.66)

@@ -27,6 +27,26 @@ export function bath(scene){
  const inset=cyl(0,.145,0,1.52,1.52,.027,material('#eed2a7'));inset.scale.z=.90;
  for(let i=0;i<1;i++){let t=add(new T.TorusGeometry(1.35+i*.052,.007,6,128),material('#d2ad7f'),0,.162,0);t.rotation.x=Math.PI/2;t.scale.y=.90}
  // A soft print underneath the feet grounds the model even at low shadow resolution.
+ const wetCanvas=document.createElement('canvas');wetCanvas.width=wetCanvas.height=192;
+ const wetContext=wetCanvas.getContext('2d'),wetMap=new T.CanvasTexture(wetCanvas);wetMap.generateMipmaps=false;wetMap.minFilter=T.LinearFilter;
+ let wetChanged=false,evaporateAt=0;
+ inset.material.onBeforeCompile=shader=>{
+  shader.uniforms.bathWet={value:wetMap};
+  shader.vertexShader='varying vec2 stoneUV;\n'+shader.vertexShader;
+  shader.vertexShader=shader.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nstoneUV=vec2(.5)+vec2(position.x/3.04,position.z/3.04);');
+  shader.fragmentShader='varying vec2 stoneUV; uniform sampler2D bathWet;\n'+shader.fragmentShader;
+  shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nvec4 puddle=texture2D(bathWet,stoneUV); float film=puddle.a; diffuseColor.rgb*=1.-film*.27; diffuseColor.rgb+=vec3(.016,.027,.028)*film; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.22,.105,.044),film*(1.-puddle.b)*.26);');
+  shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.13,film);');
+ };
+ function wetAt(p,dirty){
+  const x=(.5+p.x/3.04)*192,y=(.5-p.z/(3.04*.90))*192,r=9+Math.random()*5;
+  const stain=wetContext.createRadialGradient(x,y,0,x,y,r);stain.addColorStop(0,dirty?'rgba(154,100,60,.57)':'rgba(180,218,208,.47)');stain.addColorStop(.64,'rgba(176,199,176,.32)');stain.addColorStop(1,'rgba(160,197,188,0)');
+  wetContext.fillStyle=stain;wetContext.fillRect(x-r,y-r,r*2,r*2);wetChanged=true;
+ }
+ function updateWet(t){
+  if(t-evaporateAt>.4){wetContext.globalCompositeOperation='destination-out';wetContext.fillStyle='rgba(0,0,0,.037)';wetContext.fillRect(0,0,192,192);wetContext.globalCompositeOperation='source-over';evaporateAt=t;wetChanged=true}
+  if(wetChanged){wetMap.needsUpdate=true;wetChanged=false}
+ }
  const shadowTex=paint(128,128,(c)=>{let grad=c.createRadialGradient(64,64,3,64,64,63);grad.addColorStop(0,'rgba(77,62,44,.40)');grad.addColorStop(.56,'rgba(77,62,44,.22)');grad.addColorStop(1,'rgba(77,62,44,0)');c.fillStyle=grad;c.fillRect(0,0,128,128)});
  const contact=add(new T.PlaneGeometry(2.20,2.1),new T.MeshBasicMaterial({map:shadowTex,transparent:true,depthWrite:false}),0,.17,0);contact.rotation.x=-Math.PI/2;contact.castShadow=false;
  const tapStart=world.children.length;
@@ -69,5 +89,5 @@ export function bath(scene){
  const rail=box(-2.31,2.995,-2.48,1.69,.08,.10,wood,.04);
  const post=box(-2.96,1.75,-2.53,.095,2.52,.11,wood,.04);
  curtain.position.set(-2.78,2.64,-2.44);
- return {contact,tick:garden.tick,layout(aspect){garden.layout(aspect);const tight=T.MathUtils.smoothstep(1.4-aspect,0,.78);tap.position.x=tight*.68;pail.position.x=-tight*.62;shelf.position.x=-tight*.9;curtain.position.x=-2.78+tight*.85;rail.position.x=curtain.position.x+.465;post.position.x=rail.position.x-.68;curtain.position.y=2.64+tight*.10;rail.position.y=curtain.position.y+.355}};
+ return {contact,wetAt,tick(t){garden.tick(t);updateWet(t)},layout(aspect){garden.layout(aspect);const tight=T.MathUtils.smoothstep(1.4-aspect,0,.78);tap.position.x=tight*.68;pail.position.x=-tight*.62;shelf.position.x=-tight*.9;curtain.position.x=-2.78+tight*.85;rail.position.x=curtain.position.x+.465;post.position.x=rail.position.x-.68;curtain.position.y=2.64+tight*.10;rail.position.y=curtain.position.y+.355}};
 }
