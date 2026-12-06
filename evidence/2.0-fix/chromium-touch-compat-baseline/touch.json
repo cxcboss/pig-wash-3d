@@ -1,0 +1,12 @@
+{
+  "engine": "chromium",
+  "dpr": 2,
+  "compat": true,
+  "baseline": true,
+  "shortPress": 5,
+  "cursorOffset": 34,
+  "holdDurationMs": 10000,
+  "meanFPS": 34.6,
+  "held": 8,
+  "sprayAfterSecond": false
+}

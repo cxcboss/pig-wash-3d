@@ -1,0 +1,41 @@
+[
+  {
+    "durationMs": 11333,
+    "frames": 43,
+    "fps": 3.8,
+    "buffer": [
+      467,
+      831
+    ],
+    "renderer": "WebGL 2",
+    "engine": "chromium",
+    "compat": false,
+    "deviceScaleFactor": 2
+  },
+  {
+    "durationMs": 11082,
+    "frames": 87,
+    "fps": 7.9,
+    "buffer": [
+      360,
+      640
+    ],
+    "renderer": "WebGL 2",
+    "engine": "webkit",
+    "compat": false,
+    "deviceScaleFactor": 2
+  },
+  {
+    "durationMs": 11027,
+    "frames": 169,
+    "fps": 15.3,
+    "buffer": [
+      383,
+      680
+    ],
+    "renderer": "Canvas 2D",
+    "engine": "webkit",
+    "compat": true,
+    "deviceScaleFactor": 2
+  }
+]

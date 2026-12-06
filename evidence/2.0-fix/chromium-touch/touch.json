@@ -1,0 +1,27 @@
+{
+  "engine": "chromium",
+  "dpr": 2,
+  "compat": false,
+  "baseline": false,
+  "shortPress": 0,
+  "tapDurationMs": 86,
+  "cursorOffset": 34,
+  "holdDurationMs": 10616,
+  "meanFPS": 2.1,
+  "held": 3,
+  "sprayAfterSecond": true,
+  "whileTurning": 25,
+  "stop": 26,
+  "backgroundFirst": true,
+  "sliderBothOrders": true,
+  "trustedCancel": true,
+  "trustedBlur": true,
+  "recovered": true,
+  "earAimY": 227,
+  "captureLoss": true,
+  "drawingBuffer": [
+    594,
+    1056
+  ],
+  "errors": []
+}

@@ -1,0 +1,35 @@
+{
+  "engine": "chromium",
+  "version": "143.0.7499.0",
+  "species": "pig",
+  "compat": false,
+  "dpr": 2,
+  "viewport": [
+    360,
+    640
+  ],
+  "air": 0,
+  "foam": 3,
+  "rinsed": 4,
+  "stationary": [
+    5,
+    5
+  ],
+  "front": 37,
+  "firstHint": 65,
+  "autoFinish": [
+    96,
+    96,
+    96,
+    96,
+    97,
+    97,
+    98,
+    99,
+    99
+  ],
+  "complete": 100,
+  "nextGuest": "pig",
+  "reset": 0,
+  "pageErrors": []
+}

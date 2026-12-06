@@ -1,0 +1,33 @@
+{
+  "engine": "webkit",
+  "renderer": "WebGL 2",
+  "version": "26.5",
+  "species": "pig",
+  "compat": false,
+  "dpr": 2,
+  "viewport": [
+    360,
+    640
+  ],
+  "air": 0,
+  "foam": 1,
+  "rinsed": 4,
+  "stationary": [
+    5,
+    5
+  ],
+  "front": 35,
+  "firstHint": 67,
+  "autoFinish": [
+    96,
+    97,
+    97,
+    98,
+    99,
+    99
+  ],
+  "complete": 100,
+  "nextGuest": "pig",
+  "reset": 0,
+  "pageErrors": []
+}

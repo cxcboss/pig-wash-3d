@@ -1,0 +1,39 @@
+{
+  "url": "https://cxcboss.github.io/pig-wash-3d/?release=77942bc",
+  "commit": "77942bcb20673df246b32f0f3ca2b0267885c7dc",
+  "webgl2": true,
+  "status": 200,
+  "resources": {
+    "index.html": "a00be709de3c7305b9244a5361ebab2e8730246cec4fc4028b62af3f5698a814",
+    "style.css": "4b6b8ce705aabadfc76e3c121249197e75b98108d20678d3bdd9ecbea029056f",
+    "mark.svg": "36b0934b683a4220711114ef758d2149b285a73445c404d63f6f0941b7f51966",
+    "game.js": "0b3f60f87aa478a223c524185246dc44048a365aa31b4e832aa85e7b086c9fdd",
+    "art/bell.png": "97e071af65feec61985d8a1f7239d25f8490e99f31c50efd339a18e34540743b",
+    "art/courtyard-middle.webp": "cec552a875dc46e12c7d5f366ad628b48cd9c7e9162cadda3be8c8557f486a36",
+    "art/courtyard-near.webp": "b488fee0dcf74f1fd07097582dc9fbb8d7b783bf7ef39b5d357d1448be7fcda8",
+    "art/courtyard-wide.webp": "da41fdfb929dc6dd92f8047c9df8dff5c87bb11e167f2b73e08fbf31ad2ae110",
+    "art/foam.png": "06d64a939461b60e2422513d2bbd802767e01164c03bb2557c374120ffb3ac9d",
+    "art/guest-bear.png": "6026b09826ae34a13b133b5473f6d5ac945ddc726601b92e0e7f88cf2376fc29",
+    "art/guest-capybara.png": "f21dba673ca5852adc4370e94c318ab118e0c431e59ec7ca560edba704541db5",
+    "art/guest-pig.png": "2ae120c2b92cce46f9ca7948f7672470a65bdc2264a4b8a8d3fef0b3323e41e2",
+    "art/guest-rabbit.png": "baa156e8052e18d0f5c9b4eb82bc39a70167efca05d42cfcace5628900293ebf",
+    "art/jet.png": "bbb432adf32e0ad4628e55c8ce00578c8adf24ac2743a480bf67a591870395af",
+    "art/lens.png": "a2ff2b10d1ac1bd016d12b39509e8455ce5ee977242b6475fddaeb515ef33771",
+    "art/next.png": "d62ce3426523edfdf62c7706d4f456909a530eed4f8aa1f0940e4231b672f5c9",
+    "art/recenter.png": "a087da9365c7407b986380d48c0ca9f6b5bf86b222fb100cdc11896d275f9d6c",
+    "art/replay.png": "9fb56f652fe6806243c4373091a0ec442b8336848d0f474b0e417c021e436a44",
+    "art/shower.png": "be28ab4acd1f2c5e923f08121e98e08b97be66e0e66db53d663db3d2af2b93df",
+    "art/turn.png": "2b6464b7fc416ddc796b2c5813d88b83e8e3f9d944e24c53a18e50c8fae80788",
+    "meshes/bear.bin": "458a0d68b1a91c386d210873996b8271dabf7d4a442c8bbc046833dabb9768c3",
+    "meshes/capybara.bin": "20691134c738c4df49c520b37adbfaf627f0bf6204e1a4859d08a5f3e6de6526",
+    "meshes/pig.bin": "e8fe3033a0e5f11fd840947225a4a4a4058009719ad24524eff049fb96de34bf",
+    "meshes/rabbit.bin": "40ef15ef614d3cdd5c8bc68cdd70bb84c22731ce703797d003d65398ddf6e98c"
+  },
+  "guests": {
+    "pig": 4,
+    "capybara": 5,
+    "rabbit": 1,
+    "bear": 1
+  },
+  "errors": []
+}

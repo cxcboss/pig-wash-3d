@@ -1,0 +1,32 @@
+{
+  "engine": "webkit",
+  "version": "26.5",
+  "species": "rabbit",
+  "compat": true,
+  "dpr": 2,
+  "viewport": [
+    360,
+    640
+  ],
+  "air": 0,
+  "foam": 4,
+  "rinsed": 5,
+  "stationary": [
+    8,
+    8
+  ],
+  "front": 39,
+  "firstHint": 65,
+  "autoFinish": [
+    96,
+    97,
+    97,
+    98,
+    99,
+    99
+  ],
+  "complete": 100,
+  "nextGuest": "bear",
+  "reset": 0,
+  "pageErrors": []
+}

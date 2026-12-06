@@ -1,0 +1,4 @@
+{"species":"pig","kb":327.9,"vertices":13990,"triangles":27976,"conflictingWinding":0,"edgesWithoutTwoFaces":0,"components":[13990]}
+{"species":"rabbit","kb":311.8,"vertices":13304,"triangles":26604,"conflictingWinding":0,"edgesWithoutTwoFaces":0,"components":[13304]}
+{"species":"bear","kb":315.7,"vertices":13470,"triangles":26936,"conflictingWinding":0,"edgesWithoutTwoFaces":0,"components":[13470]}
+{"species":"capybara","kb":298.7,"vertices":12742,"triangles":25480,"conflictingWinding":0,"edgesWithoutTwoFaces":0,"components":[12742]}

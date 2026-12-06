@@ -1,0 +1,150 @@
+{
+  "maximumPermittedInset": 0.035,
+  "profiles": [
+    {
+      "species": "pig",
+      "tool": "shower",
+      "poses": 4,
+      "paths": 1520,
+      "segments": 4316,
+      "body": 630,
+      "stone": 0,
+      "solid": 59,
+      "pool": 274,
+      "air": 557
+    },
+    {
+      "species": "pig",
+      "tool": "jet",
+      "poses": 4,
+      "paths": 560,
+      "segments": 1633,
+      "body": 278,
+      "stone": 0,
+      "solid": 42,
+      "pool": 120,
+      "air": 120
+    },
+    {
+      "species": "pig",
+      "tool": "foam",
+      "poses": 4,
+      "paths": 720,
+      "segments": 2094,
+      "body": 334,
+      "stone": 0,
+      "solid": 40,
+      "pool": 156,
+      "air": 190
+    },
+    {
+      "species": "rabbit",
+      "tool": "shower",
+      "poses": 4,
+      "paths": 1520,
+      "segments": 4330,
+      "body": 424,
+      "stone": 0,
+      "solid": 92,
+      "pool": 276,
+      "air": 728
+    },
+    {
+      "species": "rabbit",
+      "tool": "jet",
+      "poses": 4,
+      "paths": 560,
+      "segments": 1648,
+      "body": 189,
+      "stone": 0,
+      "solid": 68,
+      "pool": 120,
+      "air": 183
+    },
+    {
+      "species": "rabbit",
+      "tool": "foam",
+      "poses": 4,
+      "paths": 720,
+      "segments": 2093,
+      "body": 224,
+      "stone": 0,
+      "solid": 58,
+      "pool": 156,
+      "air": 282
+    },
+    {
+      "species": "bear",
+      "tool": "shower",
+      "poses": 4,
+      "paths": 1520,
+      "segments": 4359,
+      "body": 551,
+      "stone": 0,
+      "solid": 72,
+      "pool": 276,
+      "air": 621
+    },
+    {
+      "species": "bear",
+      "tool": "jet",
+      "poses": 4,
+      "paths": 560,
+      "segments": 1659,
+      "body": 238,
+      "stone": 0,
+      "solid": 56,
+      "pool": 120,
+      "air": 146
+    },
+    {
+      "species": "bear",
+      "tool": "foam",
+      "poses": 4,
+      "paths": 720,
+      "segments": 2107,
+      "body": 297,
+      "stone": 0,
+      "solid": 46,
+      "pool": 156,
+      "air": 221
+    },
+    {
+      "species": "capybara",
+      "tool": "shower",
+      "poses": 4,
+      "paths": 1520,
+      "segments": 4355,
+      "body": 489,
+      "stone": 0,
+      "solid": 87,
+      "pool": 276,
+      "air": 668
+    },
+    {
+      "species": "capybara",
+      "tool": "jet",
+      "poses": 4,
+      "paths": 560,
+      "segments": 1652,
+      "body": 201,
+      "stone": 0,
+      "solid": 56,
+      "pool": 120,
+      "air": 183
+    },
+    {
+      "species": "capybara",
+      "tool": "foam",
+      "poses": 4,
+      "paths": 720,
+      "segments": 2115,
+      "body": 244,
+      "stone": 0,
+      "solid": 54,
+      "pool": 156,
+      "air": 266
+    }
+  ],
+  "penetrations": 0
+}

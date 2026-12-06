@@ -1,0 +1,45 @@
+{
+  "engine": "chromium",
+  "renderer": "Canvas 2D",
+  "version": "143.0.7499.0",
+  "species": "bear",
+  "compat": true,
+  "dpr": 2,
+  "viewport": [
+    360,
+    640
+  ],
+  "air": 0,
+  "foam": 4,
+  "rinsed": 5,
+  "stationary": [
+    6,
+    6
+  ],
+  "front": 38,
+  "firstHint": 65,
+  "autoFinish": [
+    95,
+    96,
+    96,
+    97,
+    97,
+    97,
+    97,
+    97,
+    97,
+    98,
+    98,
+    98,
+    98,
+    99,
+    99,
+    99,
+    99,
+    99
+  ],
+  "complete": 100,
+  "nextGuest": "bear",
+  "reset": 0,
+  "pageErrors": []
+}
