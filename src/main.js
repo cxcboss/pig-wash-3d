@@ -1,295 +1,1288 @@
+// 猪猪冲冲澡 · 超级解压 2.0 主控模块
+// - 离线量化网格秒开 + 空闲后台预加载其余客人与头像
+// - 宽幅花洒 / 高压水柱 (2.2x + 深 Q 弹) / 泡泡浴 (立体珠光泡沫 + 2.15x 融泥联动 + 满屏泡泡爆裂)
+// - 5 部位洗净播报 + 五声音阶叮 + 金色闪星；65%+ PowerWash 金光找残泥持续锁定；95.5% 自动收尾冲净至 100%
+// - 40ms 起手冲水 + 相机空间四元数轨迹球（划空白背景转身 + 底部单拇指滑条 + 倾斜自动回正）+ 零阴影每帧重绘
 import * as T from 'three';
-import { makePig,dirtAt } from './pig.js';
+import { makePig, dirtAt, GUESTS, GUEST_MAP, PART_NAMES } from './pig.js';
+import { preloadOtherMeshes, preloadImages } from './mesh-loader.js';
 import { victoryTowel } from './garden.js';
 import { bath } from './bath.js';
 import { SoftwareBath } from './software.js';
 import { soundscape } from './effects.js';
 import { createSpray } from './spray.js';
-const $=id=>document.getElementById(id),canvas=$('view'),stage=$('stage'),clamp=T.MathUtils.clamp;
-const v=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
+
+const $ = id => document.getElementById(id);
+const canvas = $('view');
+const stage = $('stage');
+const clamp = T.MathUtils.clamp;
+const v = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
+
+const ALL_SPECIES = GUESTS.map(g => g.id);
+
+// 安全读取 URL 参数（兼容沙盒 / 小游戏环境）
+let queryParams;
+try { queryParams = new URLSearchParams(location.search); }
+catch { queryParams = new URLSearchParams(); }
+
+// 优先 WebGL 渲染，失败或 ?compat=1 降级为软件光栅渲染
 let renderer;
-if(new URLSearchParams(location.search).get('compat')==='1')renderer=new SoftwareBath(canvas);
-else{
- try{renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})}
- catch{renderer=new SoftwareBath(canvas)}
-}
-if(renderer.isWebGLRenderer){
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
-renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
-}
-const scene=new T.Scene();scene.background=new T.Color('#a4d6ce');
-const cam=new T.OrthographicCamera(-3,3,2,-2,.1,55);
-cam.position.set(0,4.74,18);cam.lookAt(0,1.19,0);cam.updateMatrixWorld();
-scene.add(new T.HemisphereLight('#fff2d9','#c7ad9a',1.78));
-const sun=new T.DirectionalLight('#fff1d7',2.55);sun.position.set(-3.6,6.5,4.5);sun.target.position.y=.65;sun.castShadow=true;
-Object.assign(sun.shadow.camera,{left:-4.5,right:4.5,top:4.5,bottom:-4.5,near:.1,far:16});sun.shadow.mapSize.set(768,768);sun.shadow.bias=-.00036;sun.shadow.normalBias=.017;scene.add(sun,sun.target);
-const rim=new T.DirectionalLight('#e9faff',1.28);rim.position.set(3,3,-2.2);scene.add(rim);
-const room=renderer.isWebGLRenderer?bath(scene):null;
-const collisionRoom=room||bath(new T.Scene()),fx=createSpray(scene,collisionRoom,!!room),sound=soundscape();
-const types=['pig','rabbit','bear'],names={pig:'小猪',rabbit:'垂露兔',bear:'栗子熊'},animals=new Map();
-let species=types.includes(new URLSearchParams(location.search).get('animal'))?new URLSearchParams(location.search).get('animal'):'pig';
-let pig=makePig(species),towel=victoryTowel(pig.group);animals.set(species,{pig,towel});scene.add(pig.group);
-let {g,p,n,skin,weights,dirt,group}=pig;
-if(!room)renderer.pig=pig;
-let shadowYaw=Infinity,shadowPitch=Infinity,shadowLift=Infinity;
-let yaw=.63,pitch=0,tyaw=.63,tpitch=0,zoom=1,goalZoom=1,travel=0,mode='wash',won=false,total=0,remaining=0,progress=0,seed=.72,gameNo=0;
-let hintNumber=0;const visits=new Map();
-let touchOwner=null,turnOwner=null,patAge=3,reactAge=3,reactKey='pat',reactSide=1,nextReact=0,reactPower=1,dirtyUntil=0,lastRegion='',reactVariant=0,pad=null,suppressPadClick=false;
-const patch=v(),vertex=v(),nozzleLocal=v(),fromJet=v(),patchNormal=v(),candidateIndices=[];
-let washStrength=new Float32Array(p.count),bestShot=new Uint8Array(p.count);
-let aiming=false,kind='mouse',x=0,y=0,hit=null,lastFrame=performance.now(),time=0,accum=0,lastHappy=0,tipUntil=0,celebration=-10,nextHint=null;
-const lesson=$('lesson');let lessonTimer,lessonEnd;
-function dismissLesson(){clearTimeout(lessonTimer);clearTimeout(lessonEnd);lesson.hidden=true}
-function showLesson(){
- try{if(localStorage.getItem('spring-gestures-v2'))return;localStorage.setItem('spring-gestures-v2','seen')}catch{}
- lesson.hidden=false;
- lessonTimer=setTimeout(()=>{lesson.classList.add('swipe');lesson.querySelector('span').textContent=matchMedia('(pointer:coarse)').matches?'按住冲水 · 另一指转身':'轻点拍拍 · 右键转身'},1900);
- lessonEnd=setTimeout(dismissLesson,3950);
-}
-const touches=new Map();let gesture=null,lock=false,startAt=0,quiet=true;
-const ray=new T.Raycaster();ray.firstHitOnly=true;const ndc=new T.Vector2(),local=v(),toCam=v(),normal=v(),delta=v(),dirWorld=v(),basisInv=new T.Quaternion(),q=new T.Quaternion(),source=v(),end=v(),worldNormal=v(),pointTemp=v(),testRay=new T.Ray();
-const plane=new T.Plane(v(0,0,1),0),forward=v(0,0,-1).applyQuaternion(cam.quaternion),up=v(0,1,0).applyQuaternion(cam.quaternion),right=v(1,0,0);
-let rect,frameHeight=4;
-function size(){rect=canvas.getBoundingClientRect();let aspect=rect.width/rect.height;collisionRoom.layout(aspect);collisionRoom.contact.parent.updateMatrixWorld(true);fx.prepare(aspect);frameHeight=Math.max(3.66,3.22/aspect);cam.left=-frameHeight*aspect/2;cam.right=-cam.left;cam.top=frameHeight/2;cam.bottom=-cam.top;cam.zoom=zoom;cam.updateProjectionMatrix();renderer.setSize(rect.width,rect.height,false)}
-new ResizeObserver(size).observe(stage);window.addEventListener('resize',size);size();
-const supports=[];
-function pose(dt){
- let k=1-Math.exp(-dt*13);yaw+=(tyaw-yaw)*k;pitch+=(tpitch-pitch)*k;zoom+=(goalZoom-zoom)*k;
- if(Math.abs(yaw-tyaw)<.00001)yaw=tyaw;
- if(Math.abs(pitch-tpitch)<.00001)pitch=tpitch;
- cam.zoom=zoom;cam.updateProjectionMatrix();
- reactAge+=dt;patAge+=dt;
- const wave=reactPower*Math.exp(-reactAge*(species==='bear'?4.8:5.8))*Math.sin(reactAge*((species==='rabbit'?24:species==='bear'?13:19)+reactVariant*3));
- const face=reactKey==='face',ear=reactKey==='ear',sway=wave*reactSide;
- group.rotation.set(pitch+wave*(face?.13:.038),yaw+sway*(face?.13:reactKey==='tail'?.19:.033),sway*(ear?.12:.055),'XYZ');q.copy(group.quaternion);
- pig.earFlex.value=sway*(species==='rabbit'?.22:species==='bear'?.065:.10);
- let floor=1;for(const pt of supports){pointTemp.copy(pt).applyQuaternion(q);floor=Math.min(floor,pointTemp.y)}
- towel.visible=won;
- if(won){const settle=clamp((time-celebration-.22)*3.8,0,1);towel.scale.setScalar(Math.max(.001,settle));towel.position.y=.71+(1-settle)*.26;towel.rotation.z=-.07+.18*(1-settle)}
- const bounce=won?Math.max(0,Math.sin((time-celebration)*10))*Math.max(0,1-(time-celebration)*.65)*.23:0;
- const hop=species==='rabbit'?Math.max(0,wave)*.18:species==='pig'&&reactKey==='flank'?Math.max(0,wave)*.042:0;
- pig.sniff.value=wave*(face?(species==='rabbit'?.032:.052):.009);
- group.position.set(0,.17-floor+bounce+hop,0);group.updateMatrixWorld(true);basisInv.copy(q).invert();
- const blink=Math.pow(Math.max(0,Math.cos(time*1.35+1.7)),110),squint=Math.min(.92,(hit&&aiming?.26:0)+(won?.23:0)+(reactAge<.32?(face?.69:.39):0));
- for(let e of pig.eyes)e.scale.y=1-.88*blink-squint*(1-blink);
- if(room&&Math.abs(yaw-shadowYaw)+Math.abs(pitch-shadowPitch)+Math.abs(bounce-shadowLift)>.012){renderer.shadowMap.needsUpdate=true;shadowYaw=yaw;shadowPitch=pitch;shadowLift=bounce}
- collisionRoom.tick(time);collisionRoom.contact.parent.updateMatrixWorld(true);if(room){room.contact.material.opacity=1-bounce*.8;room.contact.rotation.z=-yaw;}
-}
-function react(part,tap){
- const r=Math.random();reactVariant=Math.floor(Math.random()*3);lastRegion=part;reactKey=part;reactSide=r<.5?-1:1;reactPower=(tap?1.35:1)*(.82+Math.random()*.38);reactAge=.018;
- if(tap)patAge=0;nextReact=time+1.5+Math.random()*1.35;sound.voice(species,part,tap);
- const words=part==='face'?(species==='bear'?'眯眼扭头':species==='rabbit'?'抖了抖鼻尖':'哼哼，晃了晃鼻子'):part==='ear'?'抖了抖耳朵':part==='tail'?'扭了扭屁股':species==='rabbit'?'轻轻弹跳了一下':species==='bear'?'慢悠悠地摇了摇':'开心地晃了晃';$('mood').textContent=names[species]+words;
-}
-function changeAnimal(type){
- if(!types.includes(type))return;
- $('choices').hidden=true;$('guests').setAttribute('aria-expanded','false');
- if(type===species)return;
- abandon();scene.remove(group);species=type;
- if(!animals.has(type)){const next=makePig(type);animals.set(type,{pig:next,towel:victoryTowel(next.group)})}
- ({pig,towel}=animals.get(type));({g,p,n,skin,weights,dirt,group}=pig);scene.add(group);if(!room)renderer.pig=pig;
- for(const b of $('choices').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.animal===type));
- const url=new URL(location.href);url.searchParams.set('animal',type);history.replaceState(null,'',url);
- indexSurface();reset();notice(names[type]+'来洗澡了');
-}
-function reset(){
- reactAge=patAge=3;dirtyUntil=0;nextReact=0;gameNo++;if(gameNo>1)seed=(seed+1.94)%6.28;won=false;nextHint=null;hintNumber=0;visits.clear();remaining=total=0;progress=-1;travel=0;tyaw=yaw=.63;tpitch=pitch=0;goalZoom=zoom=1;
- g.attributes.wetness.array.fill(0);g.attributes.wetness.needsUpdate=true;
- for(let i=0;i<p.count;i++){let d=dirtAt(p.getX(i),p.getY(i),p.getZ(i),seed);dirt[i]=d;total+=weights[i]*d}remaining=total;g.attributes.grime.needsUpdate=true;
- $('win').hidden=true;$('seek').hidden=true;$('notice').textContent='';document.querySelector('.tools').hidden=false;setMode('wash');paintScore();pose(.1);stop();
-}
-function paintScore(){const pct=won?100:Math.min(99,Math.floor(100*(1-remaining/total)+1e-7));if(pct===progress)return;progress=pct;$('percent').innerHTML=pct+'<small>%</small>';$('fill').style.setProperty('--amount',pct);document.querySelector('.track').setAttribute('aria-valuenow',pct);$('seek').hidden=won||pct<86}
-function finish(){won=true;remaining=0;dirt.fill(0);g.attributes.grime.needsUpdate=true;stop();nextHint=null;tyaw=yaw+Math.atan2(Math.sin(.44-yaw),Math.cos(.44-yaw));tpitch=0;goalZoom=1;celebration=time;fx.celebrate(group.position.clone().add(v(0,.58,0)));sound.win();$('notice').textContent='';$('win').hidden=false;document.querySelector('.tools').hidden=true;dismissLesson();paintScore()}
-function setMode(m){mode=m;stop();$('wash').setAttribute('aria-pressed',m==='wash');$('rotate').setAttribute('aria-pressed',m==='rotate');canvas.style.cursor=m==='wash'?'crosshair':'grab';}
-function stop(){aiming=false;hit=null;quiet=true;sound.water(false);$('cursor').hidden=true;accum=0}
-function setAim(e){kind=e.pointerType;rect=canvas.getBoundingClientRect();x=e.clientX-rect.left;y=e.clientY-rect.top-(kind==='touch'?Math.min(39,rect.height*.065):0)}
-function pickAt(px,py){
- ndc.set(px/rect.width*2-1,1-py/rect.height*2);ray.setFromCamera(ndc,cam);return ray.intersectObject(skin,false)[0];
-}
-function region(pt){return pt.y>.65&&pt.z>.16?'ear':pt.z>.86?'face':pt.z<-.78?'tail':'flank'}
-function inputTarget(){ndc.set(x/rect.width*2-1,1-y/rect.height*2);ray.setFromCamera(ndc,cam);
- const shots=fx.aimAt(ray.ray,skin,right,up,forward,time);
- hit=shots.find(s=>s.kind==='body')||null;
- if(hit){local.copy(hit.end);skin.worldToLocal(local);pig.hit.value.copy(local);const part=region(local);if(time>nextReact||(part!==lastRegion&&(part==='face'||part==='ear')&&reactAge>.55))react(part,false)}
-}
-// Per-view visibility is identical for repeated hits while the camera and pig are still.
-let visibility=new Int8Array(p.count);
-let testedRotation=new T.Quaternion(0,0,0,0),neighbors,edgeOffsets,edgeLengths,flowRange;
-const seepSeeds=[],seepQueue=[],seepTouched=[];
-const washRadius=.42,surfaceCells=new Map();
-const cellKey=(x,y,z)=>x+y*64+z*4096;
-function indexSurface(){
- // Directed triangle edges occur in reciprocal pairs on the closed mesh.
- // This lets runoff follow the skin into a fold without jumping across an air gap.
- const triangle=g.index.array;edgeOffsets=new Uint32Array(p.count+1);
- for(const a of triangle)edgeOffsets[a+1]++;
- for(let i=1;i<=p.count;i++)edgeOffsets[i]+=edgeOffsets[i-1];
- const write=edgeOffsets.slice();neighbors=new Uint32Array(triangle.length);edgeLengths=new Float32Array(triangle.length);flowRange=new Float32Array(p.count);
- for(let t=0;t<triangle.length;t+=3)for(let j=0;j<3;j++){
-  const a=triangle[t+j],b=triangle[t+(j+1)%3],slot=write[a]++;neighbors[slot]=b;
-  edgeLengths[slot]=Math.hypot(p.getX(a)-p.getX(b),p.getY(a)-p.getY(b),p.getZ(a)-p.getZ(b));
- }
- surfaceCells.clear();supports.length=0;visibility=new Int8Array(p.count);washStrength=new Float32Array(p.count);bestShot=new Uint8Array(p.count);
- for(let i=0;i<p.count;i++){
-  if(i%33===0)supports.push(v().fromBufferAttribute(p,i));
-  const cell=cellKey(Math.floor(p.getX(i)/washRadius),Math.floor(p.getY(i)/washRadius),Math.floor(p.getZ(i)/washRadius));
-  if(!surfaceCells.has(cell))surfaceCells.set(cell,[]);surfaceCells.get(cell).push(i);
- }
-}
-function nearbyVertices(point,visit){
- const bx=Math.floor(point.x/washRadius),by=Math.floor(point.y/washRadius),bz=Math.floor(point.z/washRadius);
- for(let z=bz-1;z<=bz+1;z++)for(let y=by-1;y<=by+1;y++)for(let x=bx-1;x<=bx+1;x++){
-  const indices=surfaceCells.get(cellKey(x,y,z));if(indices)for(const i of indices)visit(i);
- }
-}
-function runoff(dt){
- let removed=0;seepQueue.length=seepTouched.length=0;
- const reach=.23;
- for(const i of seepSeeds){if(flowRange[i]===0)seepTouched.push(i);flowRange[i]=reach;seepQueue.push(i)}
- for(let cursor=0;cursor<seepQueue.length;cursor++){
-  const a=seepQueue[cursor],distance=flowRange[a];
-  for(let j=edgeOffsets[a];j<edgeOffsets[a+1];j++){
-   const b=neighbors[j],left=distance-edgeLengths[j];if(left<=flowRange[b]+.012)continue;
-   if(flowRange[b]===0)seepTouched.push(b);flowRange[b]=left;seepQueue.push(b);
+if (queryParams.get('compat') === '1') {
+  renderer = new SoftwareBath(canvas);
+} else {
+  try {
+    renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+  } catch {
+    renderer = new SoftwareBath(canvas);
   }
- }
- for(const i of seepTouched){
-  const amount=Math.min(dirt[i],dt*8*flowRange[i]/reach);flowRange[i]=0;dirt[i]-=amount;removed+=weights[i]*amount;
-  if(amount>0)g.attributes.wetness.array[i]=Math.min(1,g.attributes.wetness.array[i]+dt*4);
- }
- return removed;
 }
-function scrub(dt){
- const shots=fx.shots;sound.impact(shots[0].kind);
- if(!hit)return;
- toCam.copy(forward).negate().applyQuaternion(basisInv).normalize();
- if(testedRotation.angleTo(q)>.00005){visibility.fill(0);testedRotation.copy(q)}
- const tree=g.boundsTree;let loss=0;candidateIndices.length=0;seepSeeds.length=0;
- for(let j=0;j<shots.length;j++){
-  const s=shots[j];if(s.kind!=='body')continue;
-  if(!s.localSource)s.localSource=v();s.localSource.copy(s.start);skin.worldToLocal(s.localSource);
-  patch.copy(s.end);skin.worldToLocal(patch);patchNormal.copy(s.n).applyQuaternion(basisInv);
-  const radius=j===0?washRadius:.25,rs=radius*radius;
-  nearbyVertices(patch,i=>{
-   if(dirt[i]<=0&&g.attributes.wetness.array[i]>=.98&&(remaining/total>.26||i%37!==0))return;
-   vertex.fromBufferAttribute(p,i);const dd=vertex.distanceToSquared(patch);if(dd>=rs)return;
-   normal.fromBufferAttribute(n,i);if(normal.dot(patchNormal)<.16)return;
-   const k=1-dd/rs;if(k<=washStrength[i])return;
-   if(washStrength[i]===0)candidateIndices.push(i);washStrength[i]=k;bestShot[i]=j;
+if (renderer.isWebGLRenderer) {
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.65));
+  renderer.shadowMap.enabled = true;
+  // 关闭每帧阴影图自动更新：静态浴场仅在初始化和 resize 时烘焙 1 次阴影图
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.outputColorSpace = T.SRGBColorSpace;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+}
+
+const scene = new T.Scene();
+scene.background = new T.Color('#a4d6ce');
+
+const cam = new T.OrthographicCamera(-3, 3, 2, -2, 0.1, 55);
+cam.position.set(0, 4.74, 18);
+cam.lookAt(0, 1.19, 0);
+cam.updateMatrixWorld();
+
+scene.add(new T.HemisphereLight('#fff2d9', '#c7ad9a', 1.78));
+const sun = new T.DirectionalLight('#fff1d7', 2.55);
+sun.position.set(-3.6, 6.5, 4.5);
+sun.target.position.y = 0.65;
+sun.castShadow = true;
+Object.assign(sun.shadow.camera, { left: -4.5, right: 4.5, top: 4.5, bottom: -4.5, near: 0.1, far: 16 });
+sun.shadow.mapSize.set(512, 512);
+sun.shadow.bias = -0.00036;
+sun.shadow.normalBias = 0.017;
+scene.add(sun, sun.target);
+
+const rim = new T.DirectionalLight('#e9faff', 1.28);
+rim.position.set(3, 3, -2.2);
+scene.add(rim);
+
+const room = renderer.isWebGLRenderer ? bath(scene) : null;
+const collisionRoom = room || bath(new T.Scene());
+const fx = createSpray(scene, collisionRoom, !!room);
+const sound = soundscape();
+
+// 立即预加载全部 4 张 3D 动物头像及道具图标，彻底消灭换动物菜单首次闪白块
+preloadImages([
+  'art/guest-pig.png', 'art/guest-rabbit.png', 'art/guest-bear.png', 'art/guest-capybara.png',
+  'art/shower.png', 'art/jet.png', 'art/foam.png', 'art/next.png', 'art/recenter.png',
+  'art/lens.png', 'art/replay.png', 'art/bell.png'
+]);
+
+const animals = new Map();
+let species = ALL_SPECIES.includes(queryParams.get('animal')) ? queryParams.get('animal') : 'pig';
+let pig = null, towel = null;
+let g = null, p = null, n = null, skin = null, weights = null, dirt = null, wetness = null, lather = null, group = null;
+let switching = false;
+
+// 默认正面斜视角四元数（约 yaw=0.58 rad）
+const DEFAULT_QUAT = new T.Quaternion().setFromAxisAngle(v(0, 1, 0), 0.58);
+const WIN_QUAT = new T.Quaternion().setFromAxisAngle(v(0, 1, 0), 0.42);
+const currentQuat = DEFAULT_QUAT.clone();
+const targetQuat = DEFAULT_QUAT.clone();
+const reactQuat = new T.Quaternion();
+const reactEuler = new T.Euler(0, 0, 0, 'XYZ');
+const qYawDelta = new T.Quaternion();
+const qPitchDelta = new T.Quaternion();
+const localUpVec = v();
+
+let zoom = 1, goalZoom = 1, travel = 0;
+let activeTool = 'shower'; // 'shower' | 'jet' | 'foam'
+let won = false, autoFinishing = false, autoFinishAge = 0;
+let total = 1, remaining = 1, progress = -1, seed = 0.72, gameNo = 0;
+let partTotal = new Float32Array(5), partRemain = new Float32Array(5), partDone = new Uint8Array(5), cleanedParts = 0;
+let hintNumber = 0;
+const visits = new Map();
+
+let touchOwner = null, turnOwner = null;
+let patAge = 3, reactAge = 3, reactKey = 'pat', reactSide = 1, nextReact = 0, reactPower = 1;
+let dirtyUntil = 0, lastRegion = '', reactVariant = 0;
+let aiming = false, kind = 'mouse', x = 0, y = 0, prevAimX = 0, prevAimY = 0, aimSpeed = 0;
+let hit = null, lastFrame = performance.now(), time = 0, accum = 0, tipUntil = 0, celebration = -10;
+let nextHint = null, scanTimer = 0, foamNoticeAt = -10, firstSprayTick = true;
+
+// 新手引导
+const lesson = $('lesson');
+let lessonTimer, lessonEnd;
+function dismissLesson() { clearTimeout(lessonTimer); clearTimeout(lessonEnd); lesson.hidden = true; }
+function showLesson() {
+  try {
+    if (localStorage.getItem('spring-gestures-v3')) return;
+    localStorage.setItem('spring-gestures-v3', 'seen');
+  } catch {}
+  lesson.hidden = false;
+  lessonTimer = setTimeout(() => {
+    lesson.classList.add('swipe');
+    lesson.querySelector('span').textContent = '试试高压水柱 & 泡泡浴联动超解压！';
+  }, 2400);
+  lessonEnd = setTimeout(dismissLesson, 5000);
+}
+
+// 触控与射线复用变量
+const touches = new Map();
+let gesture = null, lock = false, startAt = 0, quiet = true;
+const ray = new T.Raycaster();
+ray.firstHitOnly = true;
+const ndc = new T.Vector2();
+const local = v(), toCam = v(), normal = v(), basisInv = new T.Quaternion();
+const pointTemp = v(), testRay = new T.Ray(), patch = v(), vertex = v(), patchNormal = v();
+const forward = v(0, 0, -1).applyQuaternion(cam.quaternion).normalize();
+const camUp = v(0, 1, 0).applyQuaternion(cam.quaternion).normalize();
+const camRight = v(1, 0, 0).applyQuaternion(cam.quaternion).normalize();
+
+let rect, frameHeight = 4;
+function size() {
+  rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const aspect = rect.width / rect.height;
+  collisionRoom.layout(aspect);
+  collisionRoom.contact.parent.updateMatrixWorld(true);
+  fx.prepare(aspect);
+  frameHeight = Math.max(3.66, 3.22 / aspect);
+  cam.left = -frameHeight * aspect / 2;
+  cam.right = -cam.left;
+  cam.top = frameHeight / 2;
+  cam.bottom = -cam.top;
+  cam.zoom = zoom;
+  cam.updateProjectionMatrix();
+  renderer.setSize(rect.width, rect.height, false);
+  // 仅在布局改变时补刷一次静态阴影图
+  if (renderer.isWebGLRenderer) renderer.shadowMap.needsUpdate = true;
+}
+new ResizeObserver(size).observe(stage);
+window.addEventListener('resize', size);
+size();
+
+// 空间表面索引（用于冲刷邻域与细缝渗流）
+const supports = [];
+const candidateIndices = [], seepSeeds = [], seepQueue = [], seepTouched = [];
+const washRadius = 0.50, surfaceCells = new Map();
+const cellKey = (cx, cy, cz) => cx + cy * 64 + cz * 4096;
+let visibility = new Int8Array(0), washStrength = new Float32Array(0);
+let testedRotation = new T.Quaternion(0, 0, 0, 0);
+let neighbors, edgeOffsets, edgeLengths, flowRange;
+
+function indexSurface() {
+  const triangle = g.index.array;
+  edgeOffsets = new Uint32Array(p.count + 1);
+  for (let t = 0; t < triangle.length; t++) edgeOffsets[triangle[t] + 1]++;
+  for (let i = 1; i <= p.count; i++) edgeOffsets[i] += edgeOffsets[i - 1];
+  const write = edgeOffsets.slice();
+  neighbors = new Uint32Array(triangle.length);
+  edgeLengths = new Float32Array(triangle.length);
+  flowRange = new Float32Array(p.count);
+  for (let t = 0; t < triangle.length; t += 3) {
+    for (let j = 0; j < 3; j++) {
+      const a = triangle[t + j], b = triangle[t + (j + 1) % 3], slot = write[a]++;
+      neighbors[slot] = b;
+      edgeLengths[slot] = Math.hypot(p.getX(a) - p.getX(b), p.getY(a) - p.getY(b), p.getZ(a) - p.getZ(b));
+    }
+  }
+  surfaceCells.clear();
+  supports.length = 0;
+  visibility = new Int8Array(p.count);
+  washStrength = new Float32Array(p.count);
+  testedRotation.set(0, 0, 0, 0);
+  const stride = Math.max(12, Math.floor(p.count / 360));
+  for (let i = 0; i < p.count; i++) {
+    if (i % stride === 0) supports.push(v().fromBufferAttribute(p, i));
+    const cell = cellKey(Math.floor(p.getX(i) / washRadius), Math.floor(p.getY(i) / washRadius), Math.floor(p.getZ(i) / washRadius));
+    let bucket = surfaceCells.get(cell);
+    if (!bucket) { bucket = []; surfaceCells.set(cell, bucket); }
+    bucket.push(i);
+  }
+}
+
+function nearbyVertices(point, radius, visit) {
+  const span = Math.ceil(radius / washRadius);
+  const bx = Math.floor(point.x / washRadius), by = Math.floor(point.y / washRadius), bz = Math.floor(point.z / washRadius);
+  for (let cz = bz - span; cz <= bz + span; cz++) {
+    for (let cy = by - span; cy <= by + span; cy++) {
+      for (let cx = bx - span; cx <= bx + span; cx++) {
+        const indices = surfaceCells.get(cellKey(cx, cy, cz));
+        if (indices) for (let m = 0; m < indices.length; m++) visit(indices[m]);
+      }
+    }
+  }
+}
+
+/** 相机空间四元数轨迹球旋转（任意翻转无死锁，划屏方向永远符合直觉） */
+function rotateTrackball(dx, dy, scale = 1.0) {
+  if (!dx && !dy) return;
+  const sens = (4.6 * scale) / Math.max(240, Math.min(rect.width, rect.height));
+  qYawDelta.setFromAxisAngle(camUp, dx * sens);
+  qPitchDelta.setFromAxisAngle(camRight, dy * sens);
+  // 左乘实现相机视角空间旋转，绝无欧拉角万向节死锁
+  targetQuat.premultiply(qYawDelta).premultiply(qPitchDelta).normalize();
+  travel += Math.abs(dx) + Math.abs(dy);
+}
+
+/** 回正到舒服的直立斜正面视角 */
+function recenterPose() {
+  targetQuat.copy(DEFAULT_QUAT);
+  goalZoom = 1;
+  sound.haptic(8, 30);
+}
+
+/** 顶部多巴胺通知横幅 */
+function notice(text, celebrate = false, duration = 2.4) {
+  const el = $('notice');
+  el.textContent = text;
+  el.classList.toggle('celebrate', celebrate);
+  if (celebrate) {
+    // 重触发 Q 弹弹出关键帧
+    el.style.animation = 'none';
+    void el.offsetWidth;
+    el.style.animation = '';
+  }
+  tipUntil = time + duration;
+}
+
+/** 更新底部结算区“下一位客人”文案 */
+function syncGuestUI() {
+  const cfg = GUEST_MAP[species];
+  $('guest-label').textContent = cfg.name;
+  for (const b of $('choices').querySelectorAll('button')) {
+    b.setAttribute('aria-pressed', String(b.dataset.animal === species));
+  }
+  const nextId = ALL_SPECIES[(ALL_SPECIES.indexOf(species) + 1) % ALL_SPECIES.length];
+  $('next-label').textContent = '洗' + GUEST_MAP[nextId].name;
+  $('next-guest').setAttribute('aria-label', '下一位客人：' + GUEST_MAP[nextId].name);
+}
+
+/** 安全更新浏览器地址栏参数（彻底修复微信/抖音/iframe 下 history.replaceState 抛异常） */
+function safeUpdateUrl(type) {
+  try {
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+    const url = new URL(location.href);
+    url.searchParams.set('animal', type);
+    history.replaceState(null, '', url.pathname + url.search + url.hash);
+  } catch {
+    // 受限 WebView / 沙盒环境静默忽略
+  }
+}
+
+/** 异步加载并切换当前浴场客人（首次秒开，其余客人已后台预加载） */
+async function activateAnimal(type, showToast = false) {
+  if (!ALL_SPECIES.includes(type) || switching) return;
+  $('choices').hidden = true;
+  $('guests').setAttribute('aria-expanded', 'false');
+  if (pig && type === species) return;
+
+  switching = true;
+  try {
+    abandon();
+    let entry = animals.get(type);
+    if (!entry) {
+      const next = await makePig(type);
+      entry = { pig: next, towel: victoryTowel(next) };
+      animals.set(type, entry);
+    }
+    if (group) scene.remove(group);
+    species = type;
+    ({ pig, towel } = entry);
+    ({ g, p, n, skin, weights, dirt, wetness, lather, group } = pig);
+    scene.add(group);
+    if (!room) renderer.pig = pig;
+    fx.setGuestColors(pig.config.mudSplash, pig.config.mudPuddle);
+
+    syncGuestUI();
+    safeUpdateUrl(type);
+    indexSurface();
+    reset();
+    if (showToast) notice(`${pig.config.name}来泡澡啦 · ${pig.config.mudName}`);
+
+    // 启动后台空闲预加载其余 3 位客人
+    preloadOtherMeshes(ALL_SPECIES, species);
+  } finally {
+    switching = false;
+  }
+}
+
+/** 重置当前客人的污渍、泡沫、5 部位计数与操控状态 */
+function reset() {
+  if (!pig) return;
+  reactAge = patAge = 3;
+  dirtyUntil = 0;
+  nextReact = 0;
+  scanTimer = 0;
+  pig.scanPulse.value = 0;
+  pig.cleanFlash.value = 0;
+  gameNo++;
+  if (gameNo > 1) seed = (seed + 1.94) % 6.28;
+  won = false;
+  autoFinishing = false;
+  autoFinishAge = 0;
+  nextHint = null;
+  hintNumber = 0;
+  visits.clear();
+  remaining = total = 0;
+  progress = -1;
+  travel = 0;
+
+  currentQuat.copy(DEFAULT_QUAT);
+  targetQuat.copy(DEFAULT_QUAT);
+  goalZoom = zoom = 1;
+
+  wetness.fill(0);
+  lather.fill(0);
+  partTotal.fill(0);
+  partRemain.fill(0);
+  partDone.fill(0);
+  cleanedParts = 0;
+
+  for (let i = 0; i < p.count; i++) {
+    const d = dirtAt(p.getX(i), p.getY(i), p.getZ(i), seed, species);
+    dirt[i] = d;
+    const mass = weights[i] * d;
+    total += mass;
+    const pid = pig.partIds[i];
+    partTotal[pid] += mass;
+    partRemain[pid] += mass;
+  }
+  // 若某部位天生泥量极微，预先标记免误播报
+  for (let k = 0; k < 5; k++) {
+    if (partTotal[k] < total * 0.015) partDone[k] = 1;
+  }
+  remaining = total;
+
+  g.attributes.wetness.needsUpdate = true;
+  g.attributes.lather.needsUpdate = true;
+  g.attributes.grime.needsUpdate = true;
+
+  $('win').hidden = true;
+  $('dock').hidden = false;
+  $('seek').hidden = true;
+  $('recenter').hidden = true;
+  $('target-ring').hidden = true;
+  $('notice').textContent = '';
+  setTool('shower', true);
+  paintScore();
+  pose(0.05);
+  stop();
+}
+
+function paintScore(overridePct = null) {
+  const rawPct = total > 0 ? 100 * (1 - remaining / total) : 100;
+  const pct = won ? 100 : overridePct !== null ? overridePct : Math.min(99, Math.floor(rawPct + 1e-7));
+  if (pct === progress) return;
+  progress = pct;
+  $('percent').innerHTML = pct + '<small>%</small>';
+  $('fill').style.setProperty('--amount', pct);
+  document.querySelector('.track').setAttribute('aria-valuenow', pct);
+  // 65%+ 即开启 PowerWash 式“找残泥”按钮
+  $('seek').hidden = won || autoFinishing || pct < 65;
+}
+
+/** 触发 95.5% 自动收尾演出：0.48s 丝滑扫净剩余零星残泥并升满 100% */
+function startAutoFinish() {
+  if (won || autoFinishing) return;
+  autoFinishing = true;
+  autoFinishAge = 0;
+  nextHint = null;
+  $('target-ring').hidden = true;
+  $('seek').hidden = true;
+  $('recenter').hidden = true;
+  stop();
+  targetQuat.copy(WIN_QUAT);
+  goalZoom = 1;
+  notice('✨ 闪亮收尾冲净中…', true, 1.5);
+  sound.chime(4);
+}
+
+function finish() {
+  won = true;
+  autoFinishing = false;
+  remaining = 0;
+  dirt.fill(0);
+  lather.fill(0);
+  g.attributes.grime.needsUpdate = true;
+  g.attributes.lather.needsUpdate = true;
+  pig.scanPulse.value = 0;
+  pig.cleanFlash.value = 0.7;
+  stop();
+  nextHint = null;
+  $('target-ring').hidden = true;
+  targetQuat.copy(WIN_QUAT);
+  goalZoom = 1;
+  celebration = time;
+  fx.celebrate(group.position.clone().add(v(0, 0.56, 0)));
+  sound.win();
+  notice(`🎉 ${pig.config.name}香喷喷出浴啦！`, true, 3.2);
+  $('win').hidden = false;
+  $('dock').hidden = true;
+  $('seek').hidden = true;
+  $('recenter').hidden = true;
+  dismissLesson();
+  paintScore(100);
+}
+
+function setTool(tool, silent = false) {
+  if (!['shower', 'jet', 'foam'].includes(tool)) return;
+  activeTool = tool;
+  for (const btn of document.querySelectorAll('.tools .tool')) {
+    btn.setAttribute('aria-pressed', String(btn.dataset.tool === tool));
+  }
+  $('cursor').dataset.tool = tool;
+  if (!quiet) sound.water(true, tool);
+  if (!silent) sound.haptic(7, 30);
+}
+
+function stop() {
+  aiming = false;
+  hit = null;
+  quiet = true;
+  firstSprayTick = true;
+  sound.water(false);
+  $('cursor').hidden = true;
+  accum = 0;
+}
+
+function setAim(e) {
+  kind = e.pointerType;
+  rect = canvas.getBoundingClientRect();
+  prevAimX = x;
+  prevAimY = y;
+  x = e.clientX - rect.left;
+  // 手机触控稍微上移落点避免手指遮挡视野，鼠标精准落点
+  y = e.clientY - rect.top - (kind === 'touch' ? Math.min(34, rect.height * 0.056) : 0);
+}
+
+function pickAt(px, py) {
+  if (!skin || !rect.width) return null;
+  ndc.set((px / rect.width) * 2 - 1, 1 - (py / rect.height) * 2);
+  ray.setFromCamera(ndc, cam);
+  return ray.intersectObject(skin, false)[0] || null;
+}
+
+/** 宽容检测手指是否点在动物身上（防止边缘微偏误判成空白背景） */
+function hitAnimalNear(px, py) {
+  const direct = pickAt(px, py);
+  if (direct) return direct;
+  const pad = kind === 'touch' ? 14 : 6;
+  for (const [ox, oy] of [[pad, 0], [-pad, 0], [0, pad], [0, -pad]]) {
+    const h = pickAt(px + ox, py + oy);
+    if (h) return h;
+  }
+  return null;
+}
+
+function region(pt) {
+  if (pt.y > 0.62 && Math.abs(pt.x) > 0.20) return 'ear';
+  if (pt.z > 0.72) return 'face';
+  if (pt.z < -0.68) return 'tail';
+  return 'flank';
+}
+
+function react(part, tap) {
+  if (!pig) return;
+  reactVariant = Math.floor(Math.random() * 3);
+  lastRegion = part;
+  reactKey = part;
+  reactSide = Math.random() < 0.5 ? -1 : 1;
+  reactPower = (tap ? 1.35 : 1.0) * (0.84 + Math.random() * 0.34);
+  reactAge = 0.018;
+  if (tap) {
+    patAge = 0;
+    sound.haptic(14, 40);
+  }
+  nextReact = time + 1.45 + Math.random() * 1.3;
+  sound.voice(species, part, tap);
+  const name = pig.config.name;
+  const words = part === 'face'
+    ? (species === 'capybara' ? '淡定地眯了眯眼' : species === 'bear' ? '眯眼扭了扭头' : species === 'rabbit' ? '轻轻抖了抖鼻尖' : '哼哼地晃了晃鼻子')
+    : part === 'ear' ? '抖了抖小耳朵'
+      : part === 'tail' ? '开心地扭了扭屁股'
+        : species === 'rabbit' ? '软糯地弹跳了一下'
+          : species === 'capybara' ? '佛系地稳稳晃了晃'
+            : species === 'bear' ? '慢悠悠地摇了摇' : '开心地晃了晃';
+  $('mood').textContent = name + words;
+}
+
+/** 姿态更新：四元数轨迹球插值 + 自适应地面高度 + 自适应接触软阴影 + 倾斜自动弹出回正按钮 */
+function pose(dt) {
+  if (!pig) return;
+  const k = 1 - Math.exp(-dt * 14);
+  currentQuat.slerp(targetQuat, k);
+  if (currentQuat.angleTo(targetQuat) < 0.0002) currentQuat.copy(targetQuat);
+  zoom += (goalZoom - zoom) * k;
+  cam.zoom = zoom;
+  cam.updateProjectionMatrix();
+
+  reactAge += dt;
+  patAge += dt;
+  const freq = species === 'rabbit' ? 24 : species === 'bear' ? 13 : species === 'capybara' ? 11 : 19;
+  const decay = species === 'bear' || species === 'capybara' ? 4.8 : 5.8;
+  const wave = reactPower * Math.exp(-reactAge * decay) * Math.sin(reactAge * (freq + reactVariant * 3));
+  const face = reactKey === 'face', ear = reactKey === 'ear', sway = wave * reactSide;
+
+  // 将反应抖动以局部四元数右乘到轨迹球姿态上，无论动物怎么翻转反应都自然贴身
+  reactEuler.set(
+    wave * (face ? 0.12 : 0.036),
+    sway * (face ? 0.12 : reactKey === 'tail' ? 0.18 : 0.032),
+    sway * (ear ? 0.11 : 0.052),
+    'XYZ'
+  );
+  reactQuat.setFromEuler(reactEuler);
+  group.quaternion.copy(currentQuat).multiply(reactQuat);
+
+  pig.earFlex.value = sway * (species === 'rabbit' ? 0.20 : species === 'bear' ? 0.065 : species === 'capybara' ? 0.045 : 0.10);
+
+  // 计算旋转后的最低脚底高度与实时 XZ 投影包围盒（用于完美贴地与自适应接触软阴影）
+  let floor = 1, minX = 1, maxX = -1, minZ = 1, maxZ = -1;
+  const qFinal = group.quaternion;
+  for (let i = 0; i < supports.length; i++) {
+    pointTemp.copy(supports[i]).applyQuaternion(qFinal);
+    if (pointTemp.y < floor) floor = pointTemp.y;
+    if (pointTemp.x < minX) minX = pointTemp.x;
+    if (pointTemp.x > maxX) maxX = pointTemp.x;
+    if (pointTemp.z < minZ) minZ = pointTemp.z;
+    if (pointTemp.z > maxZ) maxZ = pointTemp.z;
+  }
+
+  // 胜利头饰精准落位动画（读取 calibrated restY，彻底告别埋脑门与穿模）
+  towel.visible = won;
+  if (won) {
+    const settle = clamp((time - celebration - 0.18) * 3.8, 0, 1);
+    const ease = 1 - Math.pow(1 - settle, 3);
+    const restY = towel.userData.restY ?? 0.78;
+    const restRotZ = towel.userData.restRotZ ?? -0.04;
+    towel.scale.setScalar(Math.max(0.001, ease));
+    towel.position.y = restY + (1 - ease) * 0.25;
+    towel.rotation.z = restRotZ + 0.16 * (1 - ease);
+  }
+
+  const bounce = won ? Math.max(0, Math.sin((time - celebration) * 10)) * Math.max(0, 1 - (time - celebration) * 0.65) * 0.22 : 0;
+  const hop = species === 'rabbit' ? Math.max(0, wave) * 0.16 : species === 'pig' && reactKey === 'flank' ? Math.max(0, wave) * 0.04 : 0;
+  pig.sniff.value = wave * (face ? (species === 'rabbit' ? 0.032 : 0.048) : 0.009);
+
+  group.position.set(0, 0.17 - floor + bounce + hop, 0);
+  group.updateMatrixWorld(true);
+  basisInv.copy(qFinal).invert();
+
+  // 眨眼与满足眯眼（水豚君本身半眯，眯眼更治愈）
+  const blink = Math.pow(Math.max(0, Math.cos(time * 1.35 + 1.7)), 110);
+  const squint = Math.min(0.90, (hit && aiming ? 0.28 : 0) + (won ? 0.25 : 0) + (reactAge < 0.34 ? (face ? 0.65 : 0.36) : 0));
+  for (const e of pig.eyes) e.scale.y = 1 - 0.86 * blink - squint * (1 - blink);
+
+  // 更新自适应柔软接触阴影（无需每帧重绘昂贵 ShadowMap）
+  collisionRoom.tick(time);
+  collisionRoom.contact.parent.updateMatrixWorld(true);
+  if (room) {
+    const cx = (minX + maxX) * 0.5;
+    const cz = (minZ + maxZ) * 0.5;
+    const sx = clamp((maxX - minX) * 0.58, 0.72, 1.35);
+    const sz = clamp((maxZ - minZ) * 0.58, 0.72, 1.35);
+    room.updateContact(cx, cz, sx, sz, bounce + hop);
+  }
+
+  // 检测动物倾斜度或缩放偏离：倾斜超过约 28° 自动弹出“回正”按钮
+  localUpVec.set(0, 1, 0).applyQuaternion(targetQuat);
+  const tilted = localUpVec.y < 0.88 || Math.abs(goalZoom - 1) > 0.14;
+  $('recenter').hidden = won || autoFinishing || !tilted;
+}
+
+/** 瞄准输入解析（主落点直锁屏幕射线，指哪打哪） */
+function inputTarget(dt) {
+  ndc.set((x / rect.width) * 2 - 1, 1 - (y / rect.height) * 2);
+  ray.setFromCamera(ndc, cam);
+  const res = fx.aimAt(ray.ray, skin, camRight, camUp, forward, time, activeTool, dt);
+  hit = res.primary.kind === 'body' ? res.primary : (res.shots.find(s => s.kind === 'body') || null);
+  if (hit) {
+    local.copy(hit.point || hit.end);
+    skin.worldToLocal(local);
+    pig.hit.value.copy(local);
+    const part = region(local);
+    if (time > nextReact || (part !== lastRegion && (part === 'face' || part === 'ear') && reactAge > 0.55)) {
+      react(part, false);
+    }
+  }
+}
+
+/** 细缝水流渗透（帮助残余微泥顺着皮肤褶皱自然洗净，绝不卡死缝隙） */
+function runoff(dt, speedMul) {
+  let removed = 0;
+  seepQueue.length = seepTouched.length = 0;
+  const reach = activeTool === 'jet' ? 0.30 : 0.24;
+  for (let m = 0; m < seepSeeds.length; m++) {
+    const i = seepSeeds[m];
+    if (flowRange[i] === 0) seepTouched.push(i);
+    flowRange[i] = reach;
+    seepQueue.push(i);
+  }
+  for (let cursor = 0; cursor < seepQueue.length; cursor++) {
+    const a = seepQueue[cursor], distance = flowRange[a];
+    for (let j = edgeOffsets[a]; j < edgeOffsets[a + 1]; j++) {
+      const b = neighbors[j], left = distance - edgeLengths[j];
+      if (left <= flowRange[b] + 0.014) continue;
+      if (flowRange[b] === 0) seepTouched.push(b);
+      flowRange[b] = left;
+      seepQueue.push(b);
+    }
+  }
+  for (let m = 0; m < seepTouched.length; m++) {
+    const i = seepTouched[m];
+    const amount = Math.min(dirt[i], dt * 8.5 * speedMul * flowRange[i] / reach);
+    flowRange[i] = 0;
+    if (amount > 0) {
+      dirt[i] -= amount;
+      const mass = weights[i] * amount;
+      removed += mass;
+      partRemain[pig.partIds[i]] = Math.max(0, partRemain[pig.partIds[i]] - mass);
+      wetness[i] = Math.min(1, wetness[i] + dt * 4);
+    }
+  }
+  return removed;
+}
+
+/** 检测 5 部位洗净播报 + 五声音阶“叮” + 3D 金色闪星 */
+function checkPartCompletions() {
+  for (let pid = 0; pid < 5; pid++) {
+    if (partDone[pid] || partTotal[pid] <= 0) continue;
+    if (partRemain[pid] / partTotal[pid] <= 0.07) {
+      partDone[pid] = 1;
+      // 顺带把该部位最后极细微残迹柔顺清零，体验丝滑
+      let swept = 0;
+      for (let i = 0; i < p.count; i++) {
+        if (pig.partIds[i] === pid && dirt[i] > 0) {
+          swept += weights[i] * dirt[i];
+          dirt[i] = 0;
+        }
+      }
+      if (swept > 0) {
+        remaining = Math.max(0, remaining - swept);
+        partRemain[pid] = 0;
+        g.attributes.grime.needsUpdate = true;
+      }
+      // 五声音阶递进“叮”提示
+      sound.chime(cleanedParts);
+      cleanedParts++;
+      // 在洗净部位的 3D 世界坐标处爆发璀璨金色闪星
+      const worldCenter = pig.partCenters[pid].clone().applyMatrix4(group.matrixWorld);
+      fx.sparkle(worldCenter, 18, 1.08);
+      pig.cleanFlash.value = 0.65;
+      react(pid === 0 ? 'face' : pid === 1 ? 'ear' : pid === 4 ? 'tail' : 'flank', false);
+      notice(`✨ ${PART_NAMES[pid]}洗干净啦！(${cleanedParts}/5)`, true, 2.2);
+    }
+  }
+}
+
+/** 核心清洗 / 搓泡 / 高压冲泥 / 泡泡联动物理步进 */
+function scrub(dt) {
+  const primary = fx.primaryHit;
+  const hitKind = primary.kind !== 'air' ? primary.kind : fx.shots[0].kind;
+  if (!hit) {
+    sound.modulate(hitKind, aimSpeed, activeTool, false);
+    return;
+  }
+
+  toCam.copy(forward).negate().applyQuaternion(basisInv).normalize();
+  if (testedRotation.angleTo(group.quaternion) > 0.0002) {
+    visibility.fill(0);
+    testedRotation.copy(group.quaternion);
+  }
+
+  const tree = g.boundsTree;
+  const isJet = activeTool === 'jet';
+  const isFoam = activeTool === 'foam';
+  const mainRadius = isJet ? 0.31 : isFoam ? 0.49 : 0.46;
+
+  let loss = 0;
+  let poppedFoam = 0;
+  let addedFoam = false;
+  let touchedWet = false;
+  candidateIndices.length = 0;
+  seepSeeds.length = 0;
+
+  // 收集主落点（100% 指哪打哪）+ 周边有效水束点，覆盖精准连贯
+  const patchList = [];
+  if (primary.kind === 'body') {
+    patchList.push({ pos: primary.point, norm: primary.normal, r: mainRadius });
+  }
+  const extraCount = isJet ? 3 : isFoam ? 3 : 6;
+  for (let j = 1; j < fx.shots.length && patchList.length <= extraCount; j++) {
+    const s = fx.shots[j];
+    if (s.kind === 'body') patchList.push({ pos: s.end, norm: s.n, r: mainRadius * 0.58 });
+  }
+
+  for (let m = 0; m < patchList.length; m++) {
+    const item = patchList[m];
+    patch.copy(item.pos);
+    skin.worldToLocal(patch);
+    patchNormal.copy(item.norm).applyQuaternion(basisInv).normalize();
+    const rs = item.r * item.r;
+
+    nearbyVertices(patch, item.r, i => {
+      if (!isFoam && dirt[i] <= 0 && lather[i] <= 0 && wetness[i] >= 0.98 && (remaining / total > 0.30 || i % 29 !== 0)) return;
+      vertex.fromBufferAttribute(p, i);
+      const dd = vertex.distanceToSquared(patch);
+      if (dd >= rs) return;
+      normal.fromBufferAttribute(n, i);
+      // 放宽曲面夹角容差，解决耳缘/弧面冲不到的问题
+      if (normal.dot(patchNormal) < -0.05) return;
+      const k = 1 - dd / rs;
+      if (k <= washStrength[i]) return;
+      if (washStrength[i] === 0) candidateIndices.push(i);
+      washStrength[i] = k;
+    });
+  }
+
+  for (let m = 0; m < candidateIndices.length; m++) {
+    const i = candidateIndices[m];
+    const k = washStrength[i];
+    washStrength[i] = 0;
+    normal.fromBufferAttribute(n, i);
+    vertex.fromBufferAttribute(p, i);
+
+    // 仅校验相机视角可见性（防背面穿透），彻底消除侧向喷头自遮挡导致的“眼前泥冲不掉”硬伤
+    if (!visibility[i]) {
+      let visible = normal.dot(toCam) > -0.04;
+      if (visible) {
+        testRay.origin.copy(vertex).addScaledVector(normal, 0.005);
+        testRay.direction.copy(toCam);
+        visible = !tree.raycastFirst(testRay, T.DoubleSide, 0.002, 4.2);
+      }
+      visibility[i] = visible ? 1 : -1;
+    }
+    if (visibility[i] < 0) continue;
+
+    if (isFoam) {
+      // 泡泡浴：迅速敷上绵密厚实的立体珠光泡沫层，同时轻柔浸润并微弱松动浮泥
+      const nextLather = Math.min(1, lather[i] + dt * 5.2 * (0.35 + 0.65 * k));
+      if (nextLather !== lather[i]) { lather[i] = nextLather; addedFoam = true; }
+      wetness[i] = Math.min(1, wetness[i] + dt * 2.5);
+      touchedWet = true;
+      // 极轻柔地擦掉少量表层浮灰（~0.28x），主要爽感留给随后冲水 2.15x 满屏爆泡！
+      if (dirt[i] > 0) {
+        const soften = Math.min(dirt[i], dt * 1.4 * k);
+        dirt[i] -= soften;
+        const mass = soften * weights[i];
+        loss += mass;
+        partRemain[pig.partIds[i]] = Math.max(0, partRemain[pig.partIds[i]] - mass);
+      }
+    } else {
+      // 宽幅花洒 (1.0x) 与 高压水柱 (2.2x 强力冲泥)
+      const toolMul = isJet ? 2.2 : 1.0;
+      const hasFoam = lather[i] > 0.04;
+      // 搓泡后再冲触发 2.15 倍超级解压加成！
+      const foamMul = hasFoam ? 2.15 : 1.0;
+
+      if (hasFoam) {
+        const cleared = Math.min(lather[i], dt * (isJet ? 9.5 : 6.4) * (0.35 + 0.65 * k));
+        lather[i] -= cleared;
+        poppedFoam += cleared * weights[i];
+      }
+
+      if ((remaining / total < 0.32 || isJet) && k > 0.25 && i % 23 === 0) seepSeeds.push(i);
+      wetness[i] = Math.min(1, wetness[i] + dt * (2.5 + 4.5 * k));
+      touchedWet = true;
+
+      if (dirt[i] > 0) {
+        const amount = Math.min(dirt[i], dt * 8.4 * toolMul * foamMul * (0.24 + 0.76 * k));
+        dirt[i] -= amount;
+        const mass = amount * weights[i];
+        loss += mass;
+        partRemain[pig.partIds[i]] = Math.max(0, partRemain[pig.partIds[i]] - mass);
+      }
+    }
+  }
+
+  if (seepSeeds.length) loss += runoff(dt, isJet ? 2.2 : 1.0);
+  if (touchedWet) g.attributes.wetness.needsUpdate = true;
+  if (addedFoam || poppedFoam > 0) g.attributes.lather.needsUpdate = true;
+
+  // 搓泡后再冲：满屏泡泡爆裂 + 清脆爆泡音 + 微震动 + 爽感提示！
+  if (poppedFoam > 0.015) {
+    const burstCount = Math.min(26, Math.max(8, Math.round(poppedFoam * 95)));
+    fx.burstBubbles(hit.point || hit.end, burstCount, isJet ? 1.35 : 1.05);
+    sound.pop(poppedFoam > 0.08);
+    if (time - foamNoticeAt > 2.8 && loss > 0.01) {
+      foamNoticeAt = time;
+      notice(isJet ? '💥 高压冲泡 · 强力融泥！' : '🫧 泡泡融泥 ×2.15 爆裂！', true, 1.8);
+    }
+  }
+
+  // 动态 ASMR 拟音实时调制 & 高压水柱脉冲微震动
+  sound.modulate('body', aimSpeed, activeTool, poppedFoam > 0.006);
+  if (isJet) sound.haptic(9, 85);
+
+  if (loss <= 0) return;
+
+  dirtyUntil = time + 0.18;
+  remaining = Math.max(0, remaining - loss);
+  g.attributes.grime.needsUpdate = true;
+
+  // 检查持续锁定的“找残泥”目标是否已被冲净
+  if (nextHint !== null && dirt[nextHint] < 0.06) {
+    const clearedWorld = v().fromBufferAttribute(p, nextHint).applyMatrix4(group.matrixWorld);
+    fx.sparkle(clearedWorld, 14, 0.85);
+    sound.pop(true);
+    nextHint = null;
+    $('target-ring').hidden = true;
+  }
+
+  checkPartCompletions();
+  paintScore();
+
+  // 95.5% 自动收尾冲净至 100%，彻底消灭 99% 卡关！
+  if (remaining / total <= 0.045) startAutoFinish();
+}
+
+/** 65%+ PowerWash 式“找残泥”：全模型金光脉冲高亮 + 四元数平滑转向残泥 + 目标圈持续锁定 */
+function hint() {
+  if (won || autoFinishing || !pig) return;
+  sound.init();
+  sound.scan();
+  // 全模型金光脉冲扫描高亮持续 2.8 秒
+  scanTimer = 2.8;
+
+  // 聚合所有未净残泥区域，优先挑选尚未访问过的最大残泥块
+  const bins = new Map();
+  for (let i = 0; i < p.count; i++) {
+    if (dirt[i] < 0.03) continue;
+    const key = `${Math.floor(p.getX(i) * 3)}/${Math.floor(p.getY(i) * 3)}/${Math.floor(p.getZ(i) * 3)}`;
+    let bin = bins.get(key);
+    if (!bin) { bin = { key, mass: 0, ids: [] }; bins.set(key, bin); }
+    bin.mass += weights[i] * dirt[i];
+    bin.ids.push(i);
+  }
+  const ranked = [...bins.values()].sort((a, b) => b.mass / (1 + (visits.get(b.key) || 0)) - a.mass / (1 + (visits.get(a.key) || 0)));
+  const viewDir = forward.clone().negate().normalize(); // 物体朝向相机的目标方向
+  const outward = v(), targetPos = v(), candidateDir = v();
+  hintNumber++;
+
+  for (const bin of ranked) {
+    const ids = bin.ids.sort((a, b) => dirt[b] * weights[b] - dirt[a] * weights[a]);
+    for (let s = 0; s < Math.min(8, ids.length); s++) {
+      const idx = ids[(s * Math.max(1, Math.floor(ids.length / 8)) + (visits.get(bin.key) || 0)) % ids.length];
+      outward.fromBufferAttribute(n, idx).normalize();
+      targetPos.fromBufferAttribute(p, idx);
+
+      // 优先沿法线方向直接检验是否无遮挡直视相机
+      for (let a = 0; a <= 24; a++) {
+        if (!a) {
+          candidateDir.copy(outward);
+        } else {
+          const yy = 1 - (a - 0.5) / 12, rad = Math.sqrt(Math.max(0, 1 - yy * yy)), phi = a * 2.39996 + hintNumber * 0.51;
+          candidateDir.set(rad * Math.cos(phi), yy, rad * Math.sin(phi)).normalize();
+        }
+        if (candidateDir.dot(outward) < 0.25) continue;
+        testRay.origin.copy(targetPos).addScaledVector(candidateDir, 4.0);
+        testRay.direction.copy(candidateDir).negate();
+        const first = g.boundsTree.raycastFirst(testRay, T.FrontSide, 0, 5.2);
+        if (!first || first.point.distanceToSquared(targetPos) > 0.0006) continue;
+
+        // 用四元数直接把 candidateDir 平滑对准相机视线方向 viewDir（同时尽量保持动物自然直立不倒悬）
+        const rot = new T.Quaternion().setFromUnitVectors(candidateDir, viewDir);
+        // 尽量消除多余翻滚：计算旋转后的局部上轴，做轻微对齐修正
+        const upAfter = v(0, 1, 0).applyQuaternion(rot);
+        const projUp = upAfter.clone().addScaledVector(viewDir, -upAfter.dot(viewDir));
+        if (projUp.lengthSq() > 0.04) {
+          projUp.normalize();
+          const rollFix = new T.Quaternion().setFromUnitVectors(projUp, camUp);
+          const testAxis = v().crossVectors(projUp, camUp);
+          if (Math.abs(testAxis.dot(viewDir)) > 0.001 || projUp.dot(camUp) > 0) {
+            rot.premultiply(rollFix).normalize();
+          }
+        }
+        visits.set(bin.key, 1 + (visits.get(bin.key) || 0));
+        nextHint = idx;
+        targetQuat.copy(rot);
+        goalZoom = 1.02;
+        if (activeTool === 'foam') setTool('jet');
+        notice('✨ 已高亮锁定残泥位置！', true, 2.4);
+        return;
+      }
+    }
+  }
+  notice('✨ 金光高亮开启！翻一翻就能看到残泥', true, 2.4);
+}
+
+function markCursor(px, py) {
+  const cursor = $('cursor');
+  cursor.hidden = false;
+  cursor.dataset.tool = activeTool;
+  cursor.style.left = px + 'px';
+  cursor.style.top = py + 'px';
+}
+
+function pair() {
+  const a = [...touches.values()];
+  return { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2, d: Math.hypot(a[1].x - a[0].x, a[1].y - a[0].y) };
+}
+
+/** 清理超时残留的死触点，彻底防双指切单指锁死 */
+function pruneStaleTouches() {
+  const now = performance.now();
+  for (const [id, info] of touches) {
+    if (now - info.lastAt > 8000) touches.delete(id);
+  }
+  if (touches.size < 2) { lock = false; gesture = null; }
+  if (touchOwner !== null && !touches.has(touchOwner)) { touchOwner = null; stop(); }
+  if (turnOwner !== null && !touches.has(turnOwner)) turnOwner = null;
+}
+
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+function press(e) {
+  if (won || autoFinishing || !pig) return;
+  pruneStaleTouches();
+  dismissLesson();
+  $('choices').hidden = true;
+  $('guests').setAttribute('aria-expanded', 'false');
+  e.preventDefault();
+  sound.init();
+  try { canvas.setPointerCapture(e.pointerId); } catch {}
+
+  const now = performance.now();
+  const isRightOrMid = e.button === 2 || e.button === 1;
+  touches.set(e.pointerId, {
+    x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY,
+    at: now, lastAt: now, moved: false, multi: false
   });
- }
- for(const i of candidateIndices){
-  const k=washStrength[i];washStrength[i]=0;
-  normal.fromBufferAttribute(n,i);vertex.fromBufferAttribute(p,i);
-  if(!visibility[i]){
-   let visible=normal.dot(toCam)>.018;
-   if(visible){testRay.origin.copy(vertex).addScaledVector(normal,.003);testRay.direction.copy(toCam);visible=!tree.raycastFirst(testRay,T.DoubleSide,.001,4)}
-   visibility[i]=visible?1:-1;
+
+  // 双指操作处理（边冲边转 或 双指捏合缩放旋转，绝不锁死）
+  if (touches.size === 2) {
+    for (const finger of touches.values()) finger.multi = true;
+    // 若第一指已在冲水超过 90ms，第二指作为独立转身手（支持双指边冲边转）
+    if (!isRightOrMid && touchOwner !== null && now - startAt >= 90) {
+      turnOwner = e.pointerId;
+      return;
+    }
+    // 否则进入双指捏合缩放 + 轨迹球旋转
+    lock = true;
+    touchOwner = turnOwner = null;
+    stop();
+    gesture = pair();
+    return;
   }
-  if(visibility[i]<0)continue;
-  nozzleLocal.copy(shots[bestShot[i]].localSource);fromJet.subVectors(nozzleLocal,vertex);const dist=fromJet.length();fromJet.divideScalar(dist);
-  if(normal.dot(fromJet)<.035)continue;
-  testRay.origin.copy(vertex).addScaledVector(normal,.003);testRay.direction.copy(fromJet);
-  if(tree.raycastFirst(testRay,T.DoubleSide,.001,dist))continue;
-  if(remaining/total<.26&&k>.3&&i%37===0)seepSeeds.push(i);
-  g.attributes.wetness.array[i]=Math.min(1,g.attributes.wetness.array[i]+dt*(2+4*k));
-  const amount=Math.min(dirt[i],dt*7.6*(.18+.82*k));dirt[i]-=amount;loss+=amount*weights[i];
- }
- if(seepSeeds.length)loss+=runoff(dt);
- if(candidateIndices.length)g.attributes.wetness.needsUpdate=true;
- if(loss<=0)return;
- dirtyUntil=time+.18;remaining=Math.max(0,remaining-loss);g.attributes.grime.needsUpdate=true;paintScore();
- if(nextHint!==null&&dirt[nextHint]<.08){nextHint=null;$('cursor').hidden=true}
- if(remaining/total<.026)finish();
+  if (touches.size > 2 || lock) return;
+
+  // 右键/中键直接转身
+  if (isRightOrMid) {
+    turnOwner = e.pointerId;
+    canvas.style.cursor = 'grabbing';
+    return;
+  }
+
+  // 单手智能直觉操控：点在动物身上 -> 立刻冲水/搓泡；划在空白背景 -> 直接轨迹球转身！
+  setAim(e);
+  const rawX = e.clientX - rect.left;
+  const rawY = e.clientY - rect.top;
+  const onBody = hitAnimalNear(rawX, rawY) || (kind === 'touch' && hitAnimalNear(x, y));
+
+  if (!onBody) {
+    turnOwner = e.pointerId;
+    canvas.style.cursor = 'grabbing';
+    return;
+  }
+
+  touchOwner = e.pointerId;
+  startAt = now;
+  aiming = true;
+  quiet = true;
+  firstSprayTick = true;
+  sound.haptic(6, 35);
 }
-function notice(s){$('notice').textContent=s;tipUntil=time+2.3}
-function hint(){
- if(won)return;
- // Try several approach angles inside folds. Reconfirm the first visible intersection
- // using the attainable, pitch-clamped view, exactly as for a player aiming the shower.
- const bins=new Map();
- for(let i=0;i<p.count;i++){
-   if(dirt[i]<.003)continue;const key=[p.getX(i),p.getY(i),p.getZ(i)].map(a=>Math.floor(a*3)).join('/');
-   let bin=bins.get(key);if(!bin){bin={key,mass:0,ids:[]};bins.set(key,bin)}
-   bin.mass+=weights[i]*dirt[i];bin.ids.push(i);
- }
- const ranked=[...bins.values()].sort((a,b)=>b.mass/(1+(visits.get(b.key)||0))-a.mass/(1+(visits.get(a.key)||0)));
- const eyeElevation=Math.asin(-forward.y),candidate=v(),outward=v(),view=v(),target=v();
- hintNumber++;
- for(const bin of ranked){
-   const ids=bin.ids.sort((a,b)=>dirt[b]*weights[b]-dirt[a]*weights[a]);
-   for(let s=0;s<Math.min(8,ids.length);s++){
-     const i=ids[(s*Math.max(1,Math.floor(ids.length/8))+(visits.get(bin.key)||0))%ids.length];
-     outward.fromBufferAttribute(n,i);target.fromBufferAttribute(p,i);
-     for(let a=0;a<=48;a++){
-       if(!a)candidate.copy(outward);else {const y=1-(a-.5)/24,rad=Math.sqrt(1-y*y),phi=a*2.39996+hintNumber*.51;candidate.set(rad*Math.cos(phi),y,rad*Math.sin(phi))}
-       const az=Math.atan2(candidate.x,candidate.z),elevation=clamp(Math.asin(clamp(candidate.y,-1,1))-eyeElevation,-1.65,1.55)+eyeElevation;
-       view.set(Math.sin(az)*Math.cos(elevation),Math.sin(elevation),Math.cos(az)*Math.cos(elevation));
-       if(view.dot(outward)<.20)continue;
-       testRay.origin.copy(target).addScaledVector(view,4);testRay.direction.copy(view).negate();
-       const first=g.boundsTree.raycastFirst(testRay,T.FrontSide,0,5);
-       if(!first||first.point.distanceToSquared(target)>.00012)continue;
-       visits.set(bin.key,1+(visits.get(bin.key)||0));nextHint=i;tyaw=yaw+Math.atan2(Math.sin(-az-yaw),Math.cos(-az-yaw));tpitch=elevation-eyeElevation;goalZoom=.96;
-       setMode('wash');notice('这儿还有一点泥');return;
-     }
-   }
- }
- notice('上下翻一翻，再看看腿间');
-}
-function mark(px,py){const cursor=$('cursor');cursor.hidden=false;cursor.style.left=px+'px';cursor.style.top=py+'px'}
-function pair(){let a=[...touches.values()];return {x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2,d:Math.hypot(a[1].x-a[0].x,a[1].y-a[0].y)}}
-function rotate(dx,dy){tyaw+=dx*4.7/Math.min(rect.width,rect.height);tpitch=clamp(tpitch+dy*4.7/Math.min(rect.width,rect.height),-1.65,1.55);nextHint=null;travel+=Math.abs(dx)+Math.abs(dy)}
-canvas.addEventListener('contextmenu',e=>e.preventDefault());
-function press(e){
- if(won)return;dismissLesson();$('choices').hidden=true;$('guests').setAttribute('aria-expanded','false');e.preventDefault();sound.init();canvas.setPointerCapture(e.pointerId);
- const wantsTurn=(mode==='rotate'&&!pad)||e.button===2||e.button===1;if(pad)pad.used=true;
- touches.set(e.pointerId,{x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,at:performance.now(),moved:false,multi:false});
- if(touches.size===2){
-  for(const finger of touches.values())finger.multi=true;
-  // Two fingers arriving together mean orbit/pinch. A second finger after the shower starts steers independently.
-  if(!wantsTurn&&touchOwner!==null&&performance.now()-startAt>=145){turnOwner=e.pointerId;return}
-  lock=true;touchOwner=turnOwner=null;stop();gesture=pair();return;
- }
- if(touches.size>2||lock)return;
- if(wantsTurn){turnOwner=e.pointerId;return}
- touchOwner=e.pointerId;setAim(e);startAt=performance.now();aiming=true;quiet=true;nextHint=null;
-}
-canvas.addEventListener('pointerdown',press);
-canvas.addEventListener('pointermove',e=>{
- const f=touches.get(e.pointerId);if(!f||won)return;e.preventDefault();const dx=e.clientX-f.x,dy=e.clientY-f.y;f.x=e.clientX;f.y=e.clientY;
- if(Math.hypot(f.x-f.startX,f.y-f.startY)>6)f.moved=true;
- if(lock){if(touches.size!==2)return;const now=pair();if(gesture){rotate(now.x-gesture.x,now.y-gesture.y);if(gesture.d>10)goalZoom=clamp(goalZoom*now.d/gesture.d,.84,1.28)}gesture=now;return}
- if(turnOwner===e.pointerId)rotate(dx,dy);else if(touchOwner===e.pointerId)setAim(e);
+
+canvas.addEventListener('pointerdown', press);
+
+canvas.addEventListener('pointermove', e => {
+  const f = touches.get(e.pointerId);
+  if (!f || won || autoFinishing) return;
+  e.preventDefault();
+  const dx = e.clientX - f.x, dy = e.clientY - f.y;
+  f.x = e.clientX;
+  f.y = e.clientY;
+  f.lastAt = performance.now();
+  if (Math.hypot(f.x - f.startX, f.y - f.startY) > 6) f.moved = true;
+
+  if (lock) {
+    if (touches.size !== 2) {
+      // 自愈兜底：触点数不为 2 时立即解除双指锁，防止锁死
+      lock = false;
+      gesture = null;
+      return;
+    }
+    const nowPair = pair();
+    if (gesture) {
+      rotateTrackball(nowPair.x - gesture.x, nowPair.y - gesture.y, 1.0);
+      if (gesture.d > 10) goalZoom = clamp(goalZoom * nowPair.d / gesture.d, 0.80, 1.38);
+    }
+    gesture = nowPair;
+    return;
+  }
+
+  if (turnOwner === e.pointerId) {
+    rotateTrackball(dx, dy, 1.0);
+  } else if (touchOwner === e.pointerId) {
+    setAim(e);
+  }
 });
-function release(e){
- const f=touches.get(e.pointerId);if(!f)return;
- const owner=touchOwner===e.pointerId;
- if(owner&&e.type==='pointerup'&&!f.multi&&!f.moved&&performance.now()-f.at<190&&quiet&&!won){
-  const r=canvas.getBoundingClientRect(),h=pickAt(e.clientX-r.left,e.clientY-r.top)||pickAt(x,y);
-  if(h){local.copy(h.point);skin.worldToLocal(local);pig.hit.value.copy(local);react(region(local),true)}
- }
- touches.delete(e.pointerId);if(owner){touchOwner=null;stop()}if(turnOwner===e.pointerId)turnOwner=null;
- if(touches.size<2)gesture=null;if(!touches.size)lock=false;
+
+function release(e) {
+  const f = touches.get(e.pointerId);
+  if (!f) return;
+  const wasTouchOwner = touchOwner === e.pointerId;
+  const wasTurnOwner = turnOwner === e.pointerId;
+
+  // 轻点拍拍动物互动（<175ms 且未明显拖动）
+  if (wasTouchOwner && e.type === 'pointerup' && !f.multi && !f.moved && performance.now() - f.at < 175 && !won && !autoFinishing) {
+    const r = canvas.getBoundingClientRect();
+    const h = pickAt(e.clientX - r.left, e.clientY - r.top) || pickAt(x, y);
+    if (h) {
+      local.copy(h.point);
+      skin.worldToLocal(local);
+      pig.hit.value.copy(local);
+      react(region(local), true);
+    }
+  }
+
+  touches.delete(e.pointerId);
+  if (wasTouchOwner) { touchOwner = null; stop(); }
+  if (wasTurnOwner) { turnOwner = null; canvas.style.cursor = 'crosshair'; }
+
+  // 关键防锁死修复：双指变单指时立刻解除 lock，并把剩余存活手指无缝交接为轨迹球转身
+  if (touches.size < 2) {
+    gesture = null;
+    if (lock) {
+      lock = false;
+      if (touches.size === 1) {
+        const [remainId] = touches.keys();
+        turnOwner = remainId;
+      }
+    }
+  }
+  if (!touches.size) {
+    lock = false;
+    touchOwner = turnOwner = null;
+    canvas.style.cursor = 'crosshair';
+  }
 }
-for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,release);
-function abandon(){pad=null;suppressPadClick=false;touches.clear();gesture=null;lock=false;touchOwner=turnOwner=null;stop()}
-window.addEventListener('blur',abandon);document.addEventListener('visibilitychange',()=>{if(document.hidden)abandon()});
-canvas.addEventListener('wheel',e=>{e.preventDefault();goalZoom=clamp(goalZoom*Math.exp(-e.deltaY*.0011),.84,1.28)},{passive:false});
-$('wash').onclick=()=>{if(!won){dismissLesson();setMode('wash')}};const turnPad=$('rotate');
-turnPad.addEventListener('pointerdown',e=>{if(won||pad)return;dismissLesson();pad={id:e.pointerId,x:e.clientX,y:e.clientY,distance:0,used:aiming};suppressPadClick=false;turnPad.setPointerCapture(e.pointerId)});
-turnPad.addEventListener('pointermove',e=>{if(pad?.id!==e.pointerId)return;const dx=e.clientX-pad.x,dy=e.clientY-pad.y;pad.x=e.clientX;pad.y=e.clientY;pad.distance+=Math.hypot(dx,dy);if(pad.distance>3){pad.used=true;rotate(dx,dy)}});
-for(const name of ['pointerup','pointercancel','lostpointercapture'])turnPad.addEventListener(name,e=>{if(pad?.id===e.pointerId){suppressPadClick=pad.used||name==='pointercancel';pad=null}});
-turnPad.onclick=()=>{if(!won&&!suppressPadClick){dismissLesson();setMode('rotate')}suppressPadClick=false};$('seek').onclick=hint;$('again').onclick=reset;
-$('audio').onclick=()=>{let on=sound.toggle();$('audio').setAttribute('aria-pressed',on);$('audio').setAttribute('aria-label',on?'关闭声音':'开启声音')};
-$('guests').onclick=()=>{abandon();dismissLesson();$('choices').hidden=!$('choices').hidden;$('guests').setAttribute('aria-expanded',String(!$('choices').hidden))};
-for(const b of $('choices').querySelectorAll('button')){b.setAttribute('aria-pressed',String(b.dataset.animal===species));b.onclick=()=>changeAnimal(b.dataset.animal)}
-indexSurface();reset();showLesson();
-function tick(now){
- requestAnimationFrame(tick);if(rect.width!==canvas.clientWidth||rect.height!==canvas.clientHeight)size();let dt=Math.min(.12,Math.max(.001,(now-lastFrame)/1000));lastFrame=now;time+=dt;pose(dt);
- let spraying=aiming&&!lock&&!won&&performance.now()-startAt>145;
- if(spraying){if(quiet){sound.water(true);quiet=false}inputTarget();if(kind==='touch')mark(x,y);accum+=dt;if(accum>=.05){let step=accum;accum=0;scrub(step)}}
- if(nextHint!==null&&!aiming){pointTemp.fromBufferAttribute(p,nextHint);group.localToWorld(pointTemp);pointTemp.project(cam);mark((pointTemp.x+1)*rect.width/2,(1-pointTemp.y)*rect.height/2)}
- pig.force.value=T.MathUtils.damp(pig.force.value,patAge<.12?1.18:spraying&&hit?.92:0,spraying?14:9,dt);
- if(time>tipUntil && $('notice').textContent)$('notice').textContent='';
- fx.frame(dt,time,spraying&&!won,time<dirtyUntil);renderer.render(scene,cam);
+for (const evt of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  canvas.addEventListener(evt, release);
 }
+
+function abandon() {
+  touches.clear();
+  gesture = null;
+  lock = false;
+  touchOwner = turnOwner = null;
+  turnBarDrag = null;
+  $('turn-bar').classList.remove('active');
+  $('turn-knob').style.setProperty('--dx', '0px');
+  $('turn-knob').style.setProperty('--dy', '0px');
+  canvas.style.cursor = 'crosshair';
+  stop();
+}
+window.addEventListener('blur', abandon);
+document.addEventListener('visibilitychange', () => { if (document.hidden) abandon(); });
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  goalZoom = clamp(goalZoom * Math.exp(-e.deltaY * 0.0011), 0.80, 1.38);
+}, { passive: false });
+
+// === 底部单拇指滑动转身条交互 ===
+const turnBar = $('turn-bar');
+const turnKnob = $('turn-knob');
+let turnBarDrag = null;
+
+turnBar.addEventListener('pointerdown', e => {
+  if (won || autoFinishing) return;
+  e.preventDefault();
+  dismissLesson();
+  sound.init();
+  try { turnBar.setPointerCapture(e.pointerId); } catch {}
+  turnBarDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY };
+  turnBar.classList.add('active');
+  sound.haptic(6, 40);
+});
+
+turnBar.addEventListener('pointermove', e => {
+  if (!turnBarDrag || turnBarDrag.id !== e.pointerId) return;
+  e.preventDefault();
+  const dx = e.clientX - turnBarDrag.x;
+  const dy = e.clientY - turnBarDrag.y;
+  turnBarDrag.x = e.clientX;
+  turnBarDrag.y = e.clientY;
+  // 横向主打丝滑 360° 转身，轻微纵向辅助上下翻看肚皮
+  rotateTrackball(dx * 1.45, dy * 0.72, 1.0);
+  const offX = clamp((e.clientX - turnBarDrag.startX) * 0.45, -56, 56);
+  const offY = clamp((e.clientY - turnBarDrag.startY) * 0.25, -5, 5);
+  turnKnob.style.setProperty('--dx', offX.toFixed(1) + 'px');
+  turnKnob.style.setProperty('--dy', offY.toFixed(1) + 'px');
+});
+
+function releaseTurnBar(e) {
+  if (!turnBarDrag || turnBarDrag.id !== e.pointerId) return;
+  turnBarDrag = null;
+  turnBar.classList.remove('active');
+  turnKnob.style.setProperty('--dx', '0px');
+  turnKnob.style.setProperty('--dy', '0px');
+}
+for (const evt of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  turnBar.addEventListener(evt, releaseTurnBar);
+}
+
+// === HUD 按钮绑定 ===
+for (const btn of document.querySelectorAll('.tools .tool')) {
+  btn.onclick = () => {
+    if (won || autoFinishing) return;
+    dismissLesson();
+    sound.init();
+    setTool(btn.dataset.tool);
+  };
+}
+$('seek').onclick = hint;
+$('recenter').onclick = recenterPose;
+$('again').onclick = () => { sound.init(); reset(); };
+$('next-guest').onclick = () => {
+  sound.init();
+  const nextId = ALL_SPECIES[(ALL_SPECIES.indexOf(species) + 1) % ALL_SPECIES.length];
+  activateAnimal(nextId, true);
+};
+$('audio').onclick = () => {
+  const on = sound.toggle();
+  $('audio').setAttribute('aria-pressed', String(on));
+  $('audio').setAttribute('aria-label', on ? '关闭声音' : '开启声音');
+};
+$('guests').onclick = () => {
+  abandon();
+  dismissLesson();
+  sound.init();
+  const open = $('choices').hidden;
+  $('choices').hidden = !open;
+  $('guests').setAttribute('aria-expanded', String(open));
+};
+for (const b of $('choices').querySelectorAll('button')) {
+  b.onclick = () => {
+    sound.init();
+    activateAnimal(b.dataset.animal, true);
+  };
+}
+
+// === 主渲染循环 ===
+function tick(now) {
+  requestAnimationFrame(tick);
+  if (rect.width !== canvas.clientWidth || rect.height !== canvas.clientHeight) size();
+  const dt = Math.min(0.10, Math.max(0.001, (now - lastFrame) / 1000));
+  lastFrame = now;
+  time += dt;
+
+  if (!pig) {
+    collisionRoom.tick(time);
+    renderer.render(scene, cam);
+    return;
+  }
+
+  pose(dt);
+
+  // 95.5% 自动收尾冲净平滑演出（0.48s 丝滑扫净至 100%）
+  if (autoFinishing) {
+    autoFinishAge += dt;
+    const u = clamp(autoFinishAge / 0.48, 0, 1);
+    const keep = 1 - u * u;
+    let changed = false;
+    for (let i = 0; i < p.count; i++) {
+      if (dirt[i] > 0) { dirt[i] *= keep; changed = true; }
+      if (lather[i] > 0) { lather[i] *= keep; changed = true; }
+    }
+    if (changed) {
+      g.attributes.grime.needsUpdate = true;
+      g.attributes.lather.needsUpdate = true;
+    }
+    pig.cleanFlash.value = 0.55 * Math.sin(u * Math.PI);
+    paintScore(Math.min(99, Math.max(progress, Math.round(96 + u * 4))));
+    if (u >= 1) finish();
+  }
+
+  // 冲水起手延迟压至 40ms（一旦拖动则 0ms 瞬发），首帧立即执行 scrub，跟手零发粘！
+  const ownerFinger = touchOwner !== null ? touches.get(touchOwner) : null;
+  const spraying = aiming && !lock && !won && !autoFinishing && (
+    (ownerFinger && ownerFinger.moved) || (performance.now() - startAt >= 40)
+  );
+  if (spraying) {
+    if (quiet) {
+      sound.water(true, activeTool);
+      quiet = false;
+    }
+    aimSpeed = T.MathUtils.damp(aimSpeed, Math.hypot(x - prevAimX, y - prevAimY) / Math.max(8, dt * 1000), 12, dt);
+    prevAimX = x;
+    prevAimY = y;
+    inputTarget(dt);
+    if (kind === 'touch') markCursor(x, y);
+
+    accum += dt;
+    if (firstSprayTick || accum >= 0.032) {
+      const step = firstSprayTick ? Math.max(dt, 0.032) : accum;
+      accum = 0;
+      firstSprayTick = false;
+      scrub(step);
+    }
+  } else {
+    aimSpeed = 0;
+  }
+
+  // PowerWash 找残泥：全模型金光脉冲动画 + 目标圈持续锁定跟踪（不再因旋转或冲水消失）
+  if (scanTimer > 0) {
+    scanTimer = Math.max(0, scanTimer - dt);
+    pig.scanTime.value = time;
+    pig.scanPulse.value = Math.min(1, scanTimer * 1.4);
+  } else {
+    pig.scanPulse.value = 0;
+  }
+
+  const targetRing = $('target-ring');
+  if (nextHint !== null && !won && !autoFinishing) {
+    pointTemp.fromBufferAttribute(p, nextHint);
+    group.localToWorld(pointTemp);
+    pointTemp.project(cam);
+    targetRing.hidden = false;
+    targetRing.style.left = ((pointTemp.x + 1) * rect.width * 0.5) + 'px';
+    targetRing.style.top = ((1 - pointTemp.y) * rect.height * 0.5) + 'px';
+  } else {
+    targetRing.hidden = true;
+  }
+
+  // 皮肤受力 Q 弹凹陷（高压水柱更深、更劲弹；泡泡浴轻柔抚摸）
+  const targetDepth = activeTool === 'jet' ? 0.114 : activeTool === 'foam' ? 0.034 : 0.068;
+  const targetFalloff = activeTool === 'jet' ? 22.0 : activeTool === 'foam' ? 11.0 : 15.0;
+  pig.pressDepth.value = T.MathUtils.damp(pig.pressDepth.value, targetDepth, 16, dt);
+  pig.pressFalloff.value = T.MathUtils.damp(pig.pressFalloff.value, targetFalloff, 16, dt);
+  const targetForce = patAge < 0.13 ? 1.22 : (spraying && hit ? (activeTool === 'jet' ? 1.18 : activeTool === 'foam' ? 0.55 : 0.92) : 0);
+  pig.force.value = T.MathUtils.damp(pig.force.value, targetForce, spraying ? 18 : 10, dt);
+
+  // 部位洗净焕亮微光自然衰减
+  if (pig.cleanFlash.value > 0.002) {
+    pig.cleanFlash.value = T.MathUtils.damp(pig.cleanFlash.value, 0, 5.5, dt);
+  } else {
+    pig.cleanFlash.value = 0;
+  }
+
+  if (time > tipUntil && $('notice').textContent) $('notice').textContent = '';
+
+  fx.frame(dt, time, spraying, time < dirtyUntil, activeTool);
+  renderer.render(scene, cam);
+}
+
+// 启动秒开：先渲染浴场，再异步加载首位客人
 requestAnimationFrame(tick);
+activateAnimal(species, false).then(() => showLesson()).catch(err => {
+  console.error('Failed to load initial animal:', err);
+  notice('资源加载失败，请刷新重试', false, 6);
+});

@@ -2,23 +2,36 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // Keep independently moving props separate, but draw each prop's stationary pieces together.
-function batchProp(group){
- group.updateWorldMatrix(true,true);
- const inverse=group.matrixWorld.clone().invert(),batches=new Map();
- group.traverse(part=>{
-  if(!part.isMesh)return;
-  const key=part.material;
-  if(!batches.has(key))batches.set(key,[]);
+export function batchProp(group, { castShadow = false, receiveShadow = false } = {}) {
+ group.updateWorldMatrix(true, true);
+ const inverse = group.matrixWorld.clone().invert(), batches = new Map();
+ group.traverse(part => {
+  if (!part.isMesh) return;
+  const key = part.material;
+  if (!batches.has(key)) batches.set(key, []);
   batches.get(key).push(part);
  });
- for(const [material,parts] of batches){
-  if(parts.length<2)continue;
-  const pieces=parts.map(part=>part.geometry.clone().applyMatrix4(new T.Matrix4().multiplyMatrices(inverse,part.matrixWorld)));
-  const merged=mergeGeometries(pieces);
-  for(const g of pieces)g.dispose();
-  if(!merged)continue;
-  const mesh=new T.Mesh(merged,material);
-  for(const part of parts)part.removeFromParent();
+ for (const [material, parts] of batches) {
+  if (parts.length < 2) continue;
+  const pieces = parts.map(part => {
+   let geo = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry.clone();
+   // 统一仅保留 position/normal/uv 属性，避免不同原语几何体合并失败
+   for (const attr of Object.keys(geo.attributes)) {
+    if (attr !== 'position' && attr !== 'normal' && attr !== 'uv') geo.deleteAttribute(attr);
+   }
+   if (!geo.attributes.uv) {
+    geo.setAttribute('uv', new T.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
+   }
+   geo.applyMatrix4(new T.Matrix4().multiplyMatrices(inverse, part.matrixWorld));
+   return geo;
+  });
+  const merged = mergeGeometries(pieces, false);
+  for (const g of pieces) g.dispose();
+  if (!merged) continue;
+  const mesh = new T.Mesh(merged, material);
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = receiveShadow;
+  for (const part of parts) part.removeFromParent();
   group.add(mesh);
  }
 }
@@ -115,13 +128,126 @@ export function spring(world){
  for(const [o,x,z] of petals){o.position.x=x+Math.sin(t*.29+z)*.075;o.position.z=z+Math.sin(t*.21+x)*.05}
  }};
 }
-export function victoryTowel(pig){
- const towel=new T.Group();pig.add(towel);const cotton=new T.MeshStandardMaterial({color:'#fff0c7',roughness:.88}),stripe=new T.MeshStandardMaterial({color:'#54a8a2',roughness:.8});
- const axis=new T.Vector3(1,0,0);
- function roll(r,len,x,y,z,material){let m=new T.Mesh(new T.CapsuleGeometry(r,len,8,24),material);m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),axis);m.position.set(x,y,z);towel.add(m)}
- roll(.105,.43,0,.027,0,cotton);roll(.11,.40,0,.084,-.12,cotton);
- for(let dx of [-.19,-.132]){for(let j=0;j<2;j++){let m=new T.Mesh(new T.TorusGeometry(j?.11:.105,.009,8,40),stripe);m.rotation.y=Math.PI/2;m.position.set(dx,j?.084:.027,j?-.12:0);towel.add(m)}}
- const fruit=new T.Mesh(new T.SphereGeometry(.117,28,20),new T.MeshStandardMaterial({color:'#f6a03d',roughness:.47}));fruit.position.set(.105,.264,-.08);fruit.scale.y=.88;towel.add(fruit);
- const leaf=new T.Mesh(new T.SphereGeometry(1,18,12),new T.MeshStandardMaterial({color:'#588c58'}));leaf.scale.set(.072,.019,.040);leaf.position.set(.147,.367,-.066);leaf.rotation.z=.32;towel.add(leaf);
- towel.position.set(0,.71,.65);towel.rotation.z=-.07;towel.visible=false;return towel;
+/**
+ * 为 4 位客人定制专属防穿模胜利头饰：
+ * - pig：经典温泉折叠毛巾 + 小橘子
+ * - rabbit：两耳正中圆润小柚子 + 精致双朵樱花（彻底避开双耳零穿模）
+ * - bear：高度精准校准至栗子熊头顶的折叠毛巾 + 小橘子（不再埋入脑门）
+ * - capybara：水豚君标志性头顶双层叠叠小橘子
+ */
+export function victoryTowel(animal){
+ const parent = animal.group || animal;
+ const species = animal.species || 'pig';
+ const topY = animal.topSurfaceY ?? (species === 'bear' ? 0.875 : species === 'rabbit' ? 0.81 : species === 'capybara' ? 0.73 : 0.766);
+ const crownZ = animal.crownZ ?? (species === 'rabbit' ? 0.50 : species === 'bear' ? 0.58 : species === 'capybara' ? 0.52 : 0.62);
+
+ const crown = new T.Group();
+ parent.add(crown);
+ const sphere = new T.SphereGeometry(1, 24, 18);
+ const addOval = (grp, mat, x, y, z, sx, sy, sz) => {
+  const m = new T.Mesh(sphere, mat);
+  m.position.set(x, y, z);
+  m.scale.set(sx, sy, sz);
+  grp.add(m);
+  return m;
+ };
+
+ const leafMat = new T.MeshStandardMaterial({ color: '#5b9454', roughness: 0.48 });
+ const stemMat = new T.MeshStandardMaterial({ color: '#6b4d32', roughness: 0.65 });
+
+ if (species === 'rabbit') {
+  // 垂露兔专属：两耳正中金黄小柚子 + 俏皮樱花（精确放在头顶正中，绝对不穿模两只长耳）
+  const yuzuMat = new T.MeshStandardMaterial({ color: '#f9ca43', roughness: 0.42 });
+  const petalMat = new T.MeshStandardMaterial({ color: '#ffb8c6', roughness: 0.45 });
+  const petalLight = new T.MeshStandardMaterial({ color: '#ffd9e2', roughness: 0.44 });
+  const pollenMat = new T.MeshStandardMaterial({ color: '#ffdf6b', roughness: 0.35 });
+
+  // 主体圆润小柚子（略扁圆，顶部微尖果蒂）
+  addOval(crown, yuzuMat, 0, 0.105, 0.02, 0.118, 0.104, 0.118);
+  addOval(crown, yuzuMat, 0, 0.195, 0.02, 0.036, 0.025, 0.036);
+  addOval(crown, stemMat, 0, 0.215, 0.02, 0.011, 0.024, 0.011);
+  const leaf = addOval(crown, leafMat, 0.058, 0.210, 0.035, 0.056, 0.014, 0.030);
+  leaf.rotation.set(0.15, -0.35, 0.38);
+
+  // 辅助搭建精致立体五瓣樱花
+  const addSakura = (px, py, pz, scale, rx, ry, rz, pMat) => {
+   const fl = new T.Group();
+   fl.position.set(px, py, pz);
+   fl.scale.setScalar(scale);
+   fl.rotation.set(rx, ry, rz);
+   for (let k = 0; k < 5; k++) {
+    const a = k * Math.PI * 2 / 5;
+    const pet = addOval(fl, pMat, Math.sin(a) * 0.068, 0.012, Math.cos(a) * 0.068, 0.048, 0.018, 0.064);
+    pet.rotation.y = a;
+    pet.rotation.x = 0.18 * Math.cos(a);
+    pet.rotation.z = -0.18 * Math.sin(a);
+   }
+   addOval(fl, pollenMat, 0, 0.026, 0, 0.034, 0.022, 0.034);
+   crown.add(fl);
+  };
+  // 前左方一朵盛开粉樱 + 前右方一朵娇小浅樱，紧贴小柚子与兔额头弧面，绝不碰兔耳
+  addSakura(-0.088, 0.058, 0.108, 0.72, 0.68, -0.35, 0.25, petalMat);
+  addSakura(0.082, 0.042, 0.115, 0.54, 0.72, 0.42, -0.22, petalLight);
+
+  crown.userData.restY = topY - 0.015;
+  crown.userData.restRotZ = -0.02;
+  crown.position.set(0, crown.userData.restY, crownZ + 0.04);
+  crown.rotation.z = crown.userData.restRotZ;
+ } else if (species === 'capybara') {
+  // 水豚君专属：招牌头顶双层叠叠小橘子！
+  const bigOrangeMat = new T.MeshStandardMaterial({ color: '#f5922f', roughness: 0.42 });
+  const miniOrangeMat = new T.MeshStandardMaterial({ color: '#ffae3d', roughness: 0.40 });
+
+  // 下层饱满大橘子（稳坐水豚平头顶）
+  addOval(crown, bigOrangeMat, 0, 0.115, 0, 0.148, 0.122, 0.148);
+  addOval(crown, stemMat, 0, 0.232, 0, 0.016, 0.012, 0.016);
+  // 上层叠叠小橘子（俏皮微偏一点，稳叠在大橘子顶上）
+  addOval(crown, miniOrangeMat, 0.010, 0.305, 0.008, 0.096, 0.082, 0.096);
+  addOval(crown, stemMat, 0.010, 0.390, 0.008, 0.011, 0.022, 0.011);
+  // 两片嫩绿小柑橘叶
+  const leafA = addOval(crown, leafMat, 0.068, 0.392, 0.020, 0.062, 0.015, 0.032);
+  leafA.rotation.set(0.12, -0.25, 0.34);
+  const leafB = addOval(crown, leafMat, -0.042, 0.386, -0.005, 0.044, 0.013, 0.025);
+  leafB.rotation.set(-0.08, 0.35, -0.45);
+
+  crown.userData.restY = topY - 0.014;
+  crown.userData.restRotZ = 0.025;
+  crown.position.set(0, crown.userData.restY, crownZ + 0.02);
+  crown.rotation.z = crown.userData.restRotZ;
+ } else {
+  // 小猪与栗子熊：经典折叠白毛巾 + 小橘子（栗子熊精确校准至真实头顶 topY=0.875，绝不埋入脑门）
+  const cotton = new T.MeshStandardMaterial({ color: '#fff0c7', roughness: 0.88 });
+  const stripe = new T.MeshStandardMaterial({ color: '#54a8a2', roughness: 0.80 });
+  const orangeMat = new T.MeshStandardMaterial({ color: '#f6a03d', roughness: 0.45 });
+  const axis = new T.Vector3(1, 0, 0);
+  const roll = (r, len, x, y, z, material) => {
+   const m = new T.Mesh(new T.CapsuleGeometry(r, len, 8, 24), material);
+   m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), axis);
+   m.position.set(x, y, z);
+   crown.add(m);
+  };
+  // 以头顶接触面 y=0 为底面构建双卷毛巾（毛巾底部从 y=0.02 起步，精准贴合脑门上方）
+  roll(0.098, 0.40, 0, 0.095, 0.04, cotton);
+  roll(0.102, 0.37, 0, 0.145, -0.08, cotton);
+  for (const dx of [-0.175, -0.122]) {
+   for (let j = 0; j < 2; j++) {
+    const m = new T.Mesh(new T.TorusGeometry(j ? 0.102 : 0.098, 0.009, 8, 36), stripe);
+    m.rotation.y = Math.PI / 2;
+    m.position.set(dx, j ? 0.145 : 0.095, j ? -0.08 : 0.04);
+    crown.add(m);
+   }
+  }
+  const fruit = addOval(crown, orangeMat, 0.105, 0.325, -0.04, 0.114, 0.100, 0.114);
+  fruit.rotation.z = -0.05;
+  const leaf = addOval(crown, leafMat, 0.147, 0.422, -0.026, 0.068, 0.017, 0.036);
+  leaf.rotation.z = 0.32;
+
+  crown.userData.restY = topY - 0.022;
+  crown.userData.restRotZ = species === 'bear' ? -0.04 : -0.06;
+  crown.position.set(0, crown.userData.restY, crownZ - 0.02);
+  crown.rotation.z = crown.userData.restRotZ;
+ }
+
+ crown.visible = false;
+ return crown;
 }

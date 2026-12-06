@@ -1,13 +1,127 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><meta name="theme-color" content="#8acfc0"><title>猪猪冲冲澡</title><link rel="icon" href="mark.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css"></head>
-<body><main id="stage" aria-label="猪猪冲冲澡"><canvas id="view" aria-label="按住冲水，另一指可同时转身；轻点拍拍"></canvas>
-<div class="track" role="progressbar" aria-label="洁净度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="bottle"><div class="cork"></div><div class="glass"><div class="liquid" id="fill"></div><span id="percent">0<small>%</small></span></div><i class="shine"></i></div></div>
-<button id="audio" class="charm" type="button" aria-pressed="true" aria-label="关闭声音" title="声音"><img src="art/bell.png" alt=""><i></i></button>
-<button id="guests" aria-label="换动物" aria-expanded="false" aria-controls="choices"><span aria-hidden="true">♧</span>换动物</button>
-<div id="choices" hidden role="group" aria-label="浴场客人"><button data-animal="pig">小猪</button><button data-animal="rabbit">垂露兔</button><button data-animal="bear">栗子熊</button></div>
-<button id="seek" class="seek" type="button" aria-label="找找残泥" hidden><img src="art/lens.png" alt=""><span>找残泥</span></button>
-<span class="sr" id="mood" aria-live="polite"></span><div id="cursor" hidden></div><div id="notice" role="status"></div>
-<div class="tools" role="group" aria-label="浴场道具"><button class="tool" id="wash" type="button" aria-pressed="true" aria-label="冲水"><i></i><img src="art/shower.png" alt=""><span>冲水</span></button><button class="tool" id="rotate" type="button" aria-pressed="false" aria-label="转身"><i></i><img src="art/turn.png" alt=""><span>转身</span></button></div>
-<div id="lesson" aria-hidden="true" hidden><b></b><span>按住冲水</span></div>
-<div id="win" hidden><button class="tool" id="again" type="button" aria-label="再洗一次"><i></i><img src="art/replay.png" alt=""><span>再洗一次</span></button></div>
-</main><script type="module" src="game.js?v=6ec0c471a5571cdb"></script></body></html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#8acfc0">
+  <title>猪猪冲冲澡 · 超级解压 2.0</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css?v=4b6b8ce705aa">
+</head>
+<body>
+  <main id="stage" aria-label="猪猪冲冲澡">
+    <canvas id="view" aria-label="按住动物冲水搓泡，划空白处或底部滑条转身，轻点拍拍"></canvas>
+
+    <!-- 左上角 HUD 集群：完全留空右上角微信/抖音小游戏胶囊区 -->
+    <div class="hud-tl">
+      <div class="track" role="progressbar" aria-label="洁净度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="bottle">
+          <div class="cork"></div>
+          <div class="glass">
+            <div class="liquid" id="fill"></div>
+            <span id="percent">0<small>%</small></span>
+          </div>
+          <i class="shine"></i>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button id="guests" type="button" aria-label="换动物" aria-expanded="false" aria-controls="choices">
+          <span class="paw" aria-hidden="true"></span>
+          <em id="guest-label">小猪</em>
+        </button>
+        <button id="audio" class="charm" type="button" aria-pressed="true" aria-label="关闭声音" title="声音">
+          <img src="art/bell.png" alt="" decoding="sync">
+          <i></i>
+        </button>
+      </div>
+
+      <!-- 换动物抽屉：全部使用预加载 <img> 消除首次闪白块 -->
+      <div id="choices" hidden role="group" aria-label="浴场客人">
+        <button type="button" data-animal="pig" aria-pressed="true">
+          <img src="art/guest-pig.png" alt="" width="44" height="44" decoding="sync" loading="eager">
+          <span>小猪</span>
+        </button>
+        <button type="button" data-animal="rabbit" aria-pressed="false">
+          <img src="art/guest-rabbit.png" alt="" width="44" height="44" decoding="sync" loading="eager">
+          <span>垂露兔</span>
+        </button>
+        <button type="button" data-animal="bear" aria-pressed="false">
+          <img src="art/guest-bear.png" alt="" width="44" height="44" decoding="sync" loading="eager">
+          <span>栗子熊</span>
+        </button>
+        <button type="button" data-animal="capybara" aria-pressed="false">
+          <img src="art/guest-capybara.png" alt="" width="44" height="44" decoding="sync" loading="eager">
+          <span>水豚君</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 左侧快捷功能列（洁净度瓶下方）：65%+ 找残泥 & 倾斜自动回正 -->
+    <div class="hud-left">
+      <button id="seek" class="side-btn seek" type="button" aria-label="找找残泥" hidden>
+        <img src="art/lens.png" alt="" decoding="sync">
+        <span>找残泥</span>
+      </button>
+      <button id="recenter" class="side-btn recenter" type="button" aria-label="回正姿态" hidden>
+        <img src="art/recenter.png" alt="" decoding="sync">
+        <span>回正</span>
+      </button>
+    </div>
+
+    <!-- 5 部位洗净播报 / 联动提示胶囊 -->
+    <div id="notice" role="status" aria-live="polite"></div>
+    <span class="sr" id="mood" aria-live="polite"></span>
+
+    <!-- 触控冲水准星 & 找残泥持续锁定目标圈 -->
+    <div id="cursor" hidden></div>
+    <div id="target-ring" hidden aria-hidden="true"><i></i></div>
+
+    <!-- 新手轻引导 -->
+    <div id="lesson" aria-hidden="true" hidden><b></b><span>按住动物冲水 · 划空白处转身</span></div>
+
+    <!-- 底部操作区：单拇指滑动转身条 + 三道具栏（宽幅花洒 / 高压水柱 / 泡泡浴） -->
+    <div id="dock">
+      <div id="turn-bar" role="slider" aria-label="滑动转身" aria-valuemin="-180" aria-valuemax="180" aria-valuenow="0" tabindex="0">
+        <span class="arrow left" aria-hidden="true">‹</span>
+        <div class="rail-dots" aria-hidden="true"></div>
+        <div class="knob" id="turn-knob"><span>滑条转身</span></div>
+        <span class="arrow right" aria-hidden="true">›</span>
+      </div>
+
+      <div class="tools" role="group" aria-label="浴场道具">
+        <button class="tool" id="tool-shower" data-tool="shower" type="button" aria-pressed="true" aria-label="宽幅花洒">
+          <i></i>
+          <img src="art/shower.png" alt="" decoding="sync">
+          <span>花洒</span>
+        </button>
+        <button class="tool" id="tool-jet" data-tool="jet" type="button" aria-pressed="false" aria-label="高压水柱">
+          <i></i>
+          <img src="art/jet.png" alt="" decoding="sync">
+          <span>高压水柱</span>
+        </button>
+        <button class="tool" id="tool-foam" data-tool="foam" type="button" aria-pressed="false" aria-label="泡泡浴">
+          <i></i>
+          <img src="art/foam.png" alt="" decoding="sync">
+          <span>泡泡浴</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 出浴结算区：再洗一次 + 下一位客人 -->
+    <div id="win" hidden>
+      <button class="tool" id="again" type="button" aria-label="再洗一次">
+        <i></i>
+        <img src="art/replay.png" alt="" decoding="sync">
+        <span>再洗一次</span>
+      </button>
+      <button class="tool" id="next-guest" type="button" aria-label="下一位客人">
+        <i></i>
+        <img src="art/next.png" alt="" decoding="sync">
+        <span id="next-label">下一位客人</span>
+      </button>
+    </div>
+  </main>
+  <script type="module" src="game.js?v=0148c90bc65b3f41"></script>
+</body>
+</html>

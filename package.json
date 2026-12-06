@@ -1,11 +1,14 @@
 {
   "name": "pig-wash-3d",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "An original, touch-first Three.js bath for a little pig.",
+  "description": "An original, touch-first Three.js bath for four adorable bath guests.",
   "scripts": {
-    "build": "node build.mjs"
+    "bake:meshes": "node scripts/bake-meshes.mjs",
+    "bake:assets": "node scripts/bake-assets.mjs",
+    "build": "node build.mjs",
+    "build:all": "npm run bake:meshes && npm run bake:assets && npm run build"
   },
   "dependencies": {
     "three": "0.180.0",
