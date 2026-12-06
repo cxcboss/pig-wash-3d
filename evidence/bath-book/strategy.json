@@ -1,0 +1,17 @@
+[
+  {
+    "method": "shower",
+    "cleanPercent": 13,
+    "waterSpent": 1.64
+  },
+  {
+    "method": "jet",
+    "cleanPercent": 10,
+    "waterSpent": 1.75
+  },
+  {
+    "method": "primed",
+    "cleanPercent": 13,
+    "waterSpent": 1.09
+  }
+]

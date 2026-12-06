@@ -1,0 +1,12 @@
+{
+  "level": 1,
+  "case": "timeout",
+  "initial": 100,
+  "menuPause": true,
+  "blurPause": true,
+  "systemFreezeEvents": [],
+  "systemFreezeVerified": false,
+  "reason": "汤钟响啦",
+  "retry": true,
+  "errors": []
+}

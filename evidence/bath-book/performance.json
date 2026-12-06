@@ -1,0 +1,91 @@
+{
+  "referenceCommit": "77942bcb20673df246b32f0f3ca2b0267885c7dc",
+  "historicalCloudFPS": [
+    3.8,
+    7.9,
+    15.3
+  ],
+  "sameHostOld": [
+    {
+      "durationMs": 11083,
+      "frames": 68,
+      "fps": 6.1,
+      "buffer": [
+        360,
+        640
+      ],
+      "renderer": "WebGL 2",
+      "engine": "chromium",
+      "compat": false,
+      "deviceScaleFactor": 2
+    },
+    {
+      "durationMs": 11010,
+      "frames": 99,
+      "fps": 9,
+      "buffer": [
+        360,
+        640
+      ],
+      "renderer": "WebGL 2",
+      "engine": "webkit",
+      "compat": false,
+      "deviceScaleFactor": 2
+    },
+    {
+      "durationMs": 11017,
+      "frames": 215,
+      "fps": 19.5,
+      "buffer": [
+        383,
+        680
+      ],
+      "renderer": "Canvas 2D",
+      "engine": "webkit",
+      "compat": true,
+      "deviceScaleFactor": 2
+    }
+  ],
+  "sameHostNew": [
+    {
+      "durationMs": 11033,
+      "frames": 98,
+      "fps": 8.9,
+      "buffer": [
+        341,
+        607
+      ],
+      "renderer": "WebGL 2",
+      "engine": "chromium",
+      "compat": false,
+      "deviceScaleFactor": 2
+    },
+    {
+      "durationMs": 11032,
+      "frames": 218,
+      "fps": 19.8,
+      "buffer": [
+        360,
+        640
+      ],
+      "renderer": "WebGL 2",
+      "engine": "webkit",
+      "compat": false,
+      "deviceScaleFactor": 2
+    },
+    {
+      "durationMs": 11010,
+      "frames": 203,
+      "fps": 18.4,
+      "buffer": [
+        338,
+        600
+      ],
+      "renderer": "Canvas 2D",
+      "engine": "webkit",
+      "compat": true,
+      "deviceScaleFactor": 2
+    }
+  ],
+  "method": "qa/sustained.py, 360×640 CSS, DPR2, about 11 seconds per held shower. Measures requestAnimationFrame intervals on software graphics, not display-presented frames. Same host in sequential order after warm-up; guest pig, browser-native pointer, actual dirt removal."
+}

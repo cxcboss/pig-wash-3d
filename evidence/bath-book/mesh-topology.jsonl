@@ -1,0 +1,8 @@
+{"species":"pig","kb":327.9,"vertices":13990,"triangles":27976,"conflictingWinding":0,"edgesWithoutTwoFaces":0,"components":[13990]}
+{"species":"rabbit","kb":311.8,"vertices":13304,"triangles":26604,"conflictingWinding":0,"edgesWithoutTwoFaces":0,"components":[13304]}
+{"species":"bear","kb":315.7,"vertices":13470,"triangles":26936,"conflictingWinding":0,"edgesWithoutTwoFaces":0,"components":[13470]}
+{"species":"capybara","kb":298.7,"vertices":12742,"triangles":25480,"conflictingWinding":0,"edgesWithoutTwoFaces":0,"components":[12742]}
+{"species":"dumpling","kb":304.9,"vertices":13006,"triangles":26012,"conflictingWinding":0,"edgesWithoutTwoFaces":0,"components":[13006]}
+{"species":"ginger","kb":264.8,"vertices":11298,"triangles":22592,"conflictingWinding":0,"edgesWithoutTwoFaces":0,"components":[11298]}
+{"species":"panda","kb":259.1,"vertices":11054,"triangles":22104,"conflictingWinding":0,"edgesWithoutTwoFaces":0,"components":[11054]}
+{"species":"lamb","kb":272.7,"vertices":11636,"triangles":23268,"conflictingWinding":0,"edgesWithoutTwoFaces":0,"components":[11636]}

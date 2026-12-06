@@ -1,0 +1,19 @@
+{
+  "level": 7,
+  "case": "water",
+  "initial": 170,
+  "seconds": 10.03,
+  "fps": 11.0,
+  "supplyUsed": 14.87,
+  "clockUsed": 10,
+  "airScore": [
+    5,
+    5
+  ],
+  "releaseStopped": true,
+  "tapAndTurnCost": 0,
+  "remaining": 0,
+  "reason": "水桶空啦",
+  "retry": true,
+  "errors": []
+}

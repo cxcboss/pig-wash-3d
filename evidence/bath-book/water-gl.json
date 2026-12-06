@@ -1,0 +1,19 @@
+{
+  "level": 7,
+  "case": "water-gl",
+  "initial": 170,
+  "seconds": 10.11,
+  "fps": 5.3,
+  "supplyUsed": 15.44,
+  "clockUsed": 10,
+  "airScore": [
+    5,
+    5
+  ],
+  "releaseStopped": true,
+  "tapAndTurnCost": 0,
+  "remaining": 0,
+  "reason": "水桶空啦",
+  "retry": true,
+  "errors": []
+}

@@ -1,0 +1,19 @@
+{
+  "level": 8,
+  "case": "foam",
+  "initial": 175,
+  "seconds": 10.0,
+  "fps": 51.9,
+  "supplyUsed": 10.42,
+  "clockUsed": 10,
+  "airScore": [
+    0,
+    0
+  ],
+  "releaseStopped": true,
+  "tapAndTurnCost": 0,
+  "remaining": 0,
+  "reason": "泡泡用完啦",
+  "retry": true,
+  "errors": []
+}

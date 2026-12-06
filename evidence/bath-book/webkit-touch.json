@@ -1,0 +1,28 @@
+{
+  "engine": "webkit",
+  "dpr": 3,
+  "compat": true,
+  "baseline": false,
+  "shortPress": 0,
+  "tapDurationMs": 96,
+  "cursorOffset": 34,
+  "holdDurationMs": 10184,
+  "meanFPS": 4.4,
+  "held": 4,
+  "sprayAfterSecond": true,
+  "whileTurning": 13,
+  "turnFingerLift": true,
+  "stop": 13,
+  "backgroundFirst": true,
+  "sliderBothOrders": true,
+  "trustedCancel": true,
+  "trustedBlur": true,
+  "recovered": true,
+  "earAimY": 227,
+  "captureLoss": true,
+  "drawingBuffer": [
+    338,
+    600
+  ],
+  "errors": []
+}
