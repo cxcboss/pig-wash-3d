@@ -1,56 +1,90 @@
-// Send hardware-style input through each engine's input protocol, observe visible UI and trusted events.
-const {createServer}=require('node:http'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const pw=require('playwright');
+// Native input through the browser protocol; page-side probes read UI, events and frame timing only.
+const {createServer}=require('node:http');
+const fs=require('node:fs'), path=require('node:path'),assert=require('node:assert/strict'),pw=require('playwright');
 process.env.PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS='1';
 (async()=>{
- const engine=process.argv[2],dir=process.cwd(),out='evidence/v2/'+engine;fs.mkdirSync(out,{recursive:true});
- const http=createServer((req,res)=>{const url=new URL(req.url,'http://localhost');const f=path.join(dir,url.pathname==='/'?'index.html':url.pathname.slice(1));res.setHeader('Content-Type',({'.js':'text/javascript','.html':'text/html','.css':'text/css','.svg':'image/svg+xml'})[path.extname(f)]||'application/octet-stream');fs.createReadStream(f).on('error',()=>{res.statusCode=404;res.end()}).pipe(res)});
- await new Promise(r=>http.listen(0,'127.0.0.1',r));
- const b=await pw[engine].launch(engine==='chromium'?{executablePath:process.env.PIG_CHROMIUM||'/tmp/chromium',args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader']}:{});
+ const engine=process.argv[2],compat=process.argv.includes('--compat'),baseline=process.argv.includes('--baseline');
+ const dir=path.resolve(process.env.PIG_ROOT||'.'),out=path.resolve('test-results/2.0',engine+'-touch'+(compat?'-compat':'')+(baseline?'-baseline':''));
+ fs.mkdirSync(out,{recursive:true});
+ const server=createServer((req,res)=>{
+  const uri=new URL(req.url,'http://localhost'),file=path.join(dir,uri.pathname==='/'?'index.html':uri.pathname);
+  res.setHeader('Content-Type',({'.js':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.webp':'image/webp'})[path.extname(file)]||'application/octet-stream');
+  fs.createReadStream(file).on('error',()=>{res.statusCode=404;res.end()}).pipe(res);
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const browser=await pw[engine].launch(engine==='chromium'?{executablePath:process.env.PIG_CHROMIUM||'/tmp/chromium',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']}:{});
  try{
- const ctx=await b.newContext({viewport:{width:390,height:720},hasTouch:true,isMobile:true,deviceScaleFactor:1,recordVideo:engine==='chromium'?{dir:'test-results/video',size:{width:390,height:720}}:undefined});
- const page=await ctx.newPage();await page.addInitScript(()=>{window.audioTargets=[];const original=AudioParam.prototype.setTargetAtTime;AudioParam.prototype.setTargetAtTime=function(value,...rest){window.audioTargets.push(value);return original.call(this,value,...rest)}});await page.goto('http://127.0.0.1:'+http.address().port);await page.waitForTimeout(750);
- const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const dpr=Number(process.env.PIG_DPR||2),ctx=await browser.newContext({viewport:{width:360,height:640},deviceScaleFactor:dpr,isMobile:true,hasTouch:true}),page=await ctx.newPage();
+ const errors=[];page.on('pageerror',e=>{if(errors.length<3)console.log('page error',e.message);errors.push(e.message)});
+ await page.goto('http://127.0.0.1:'+server.address().port+'/?animal=pig'+(compat?'&compat=1':''));
+ await page.waitForFunction(()=>document.querySelector('#lesson').hidden && document.querySelector('#fill').style.getPropertyValue('--amount')!=='');await page.waitForTimeout(300);
+ await page.evaluate(()=>{window.events=[];for(const name of ['pointerdown','pointerup','pointercancel','lostpointercapture','blur'])
+  window.addEventListener(name,e=>events.push({type:name,t:e.timeStamp,id:e.pointerId,x:e.clientX,y:e.clientY,target:e.target.id,trusted:e.isTrusted}),true);
+ });
  const channel=engine==='chromium'?await ctx.newCDPSession(page):pw._connection.toImpl(page).delegate._pageProxySession;
- let lastPoints=[];const send=(type,points)=>{if(type==='touchEnd'&&engine==='webkit'&&!points.length)points=lastPoints;if(type!=='touchEnd')lastPoints=points;return channel.send('Input.dispatchTouchEvent',{type,touchPoints:points.map(([id,x,y])=>({id,x:Math.round(x),y:Math.round(y)}))})};
- const score=async()=>Number(await page.locator('.track').getAttribute('aria-valuenow'));
- const val=await page.locator('canvas').boundingBox();const x=Math.round(val.x+val.width*.5),y=Math.round(val.y+val.height*.53+Math.min(39,val.height*.065));
- await page.evaluate(()=>{window.eventsSeen=[];for(const t of ['pointerdown','pointerup','pointercancel','gotpointercapture'])document.querySelector('canvas').addEventListener(t,e=>window.eventsSeen.push([e.type,e.pointerType,e.isTrusted,e.pointerId]));});
-
- const wait=ms=>page.waitForTimeout(ms),picture=label=>page.screenshot({path:out+'/'+label+'.png'}),ring=()=>page.locator('#cursor').isVisible();
- await page.waitForFunction(()=>document.getElementById('lesson').hidden);
- const touch=(type,pts)=>send(type,pts);
- // Simultaneous arrival keeps orbit and pinch quiet.
- await touch('touchStart',[[1,120,350],[2,256,350]]);await wait(390);
- await touch('touchMove',[[1,126,353],[2,283,350]]);await touch('touchEnd',[]);
- assert.equal(await score(),0);assert(!await page.evaluate(()=>window.audioTargets.includes(.52)));
- // First fix the shower on a point, then steer with a second finger at the opposite edge.
- const target=[3,122,389];await touch('touchStart',[target]);await wait(1150);assert(await ring());await picture('wide-shower');
- const startScore=await score();assert(startScore>0);
- await touch('touchStart',engine==='webkit'?[[4,50,532]]:[target,[4,50,532]]);await wait(180);
- assert(await ring(),JSON.stringify(await page.evaluate(()=>window.eventsSeen)));
- for(let i=1;i<=16;i++){await touch('touchMove',[target,[4,50+14*i,532-i*2]]);await wait(70)}
- await wait(420);const endScore=await score();assert(endScore>startScore,[startScore,endScore]);
- assert(await ring());await picture('wash-while-turning');
- await touch('touchEnd',[]);await wait(260);assert(!await ring());
- const released=await score();await wait(240);assert.equal(await score(),released);
- // Turn-pad first, shower finger second. The on-screen tool has its own pointer capture.
- const box=await page.locator('#rotate').boundingBox(),pad=[5,box.x+box.width/2,box.y+box.height/2];
- await touch('touchStart',[pad]);await wait(90);await touch('touchStart',engine==='webkit'?[[6,220,435]]:[pad,[6,220,435]]);await page.locator('#cursor').waitFor({state:'visible',timeout:7000});assert(await ring());
- for(let i=1;i<=6;i++){await touch('touchMove',[[5,pad[1]-i*15,pad[2]-i*7],[6,220,435]]);await wait(55)}
- assert(await ring());await touch('touchEnd',[]);await wait(250);
- assert.equal(await page.locator('#wash').getAttribute('aria-pressed'),'true');
- await page.locator('#guests').tap();await picture('guest-menu');await page.locator('[data-animal=rabbit]').tap();
- await wait(540);assert.equal(await score(),0);await picture('rabbit');
- await page.touchscreen.tap(212,344);await wait(100);const pat=await page.locator('#mood').innerText();assert(pat.includes('兔'),pat);
- await page.locator('#guests').tap();await page.locator('[data-animal=bear]').tap();await wait(420);assert.equal(await score(),0);await picture('bear');
- await touch('touchStart',[[7,255,393]]);await wait(750);await picture('face-spray');await touch('touchEnd',[]);
- const face=await page.locator('#mood').innerText();
- const prior=await score();await touch('touchStart',[[8,318,597]]);await wait(1600);await picture('pool-impact');await touch('touchEnd',[]);await wait(110);
- assert.equal(await score(),prior);await picture('pool-ripples');
- const trusted=await page.evaluate(()=>window.eventsSeen.filter(a=>a[0]==='pointerdown'&&a[2]===true).length);assert(trusted>=6);assert.deepEqual(errors,[]);
- const result={engine,version:b.version(),simultaneousOrbitProgress:0,stationaryAim:startScore,whileOtherFingerRotated:endScore,released,turnPadFirst:true,rabbitPat:pat,bearReaction:face,poolProgressBefore:prior,poolProgressAfter:await score(),trusted,errors};
- fs.writeFileSync(out+'/hand-play.json',JSON.stringify(result,null,2));console.log(result);
- const video=page.video();await ctx.close();if(video)await video.saveAs('test-results/v2-hands.webm');
- }finally{await b.close();http.close()}
-})().catch(e=>{console.error(e);process.exit(1)});
+ let points=[];
+ const send=async(type,pts)=>channel.send('Input.dispatchTouchEvent',{type,touchPoints:pts.map(([id,x,y])=>({id,x:Math.round(x),y:Math.round(y)}))});
+ const down=async p=>{points.push(p);await send('touchStart',engine==='webkit'?[p]:points)};
+ const move=async(id,x,y)=>{let p=points.find(v=>v[0]===id);p[1]=x;p[2]=y;await send('touchMove',points)};
+ const end=async(cancel=false)=>{await send(cancel?'touchCancel':'touchEnd',engine==='webkit'?points:[]);points=[]};
+ const wait=ms=>page.waitForTimeout(ms),ring=()=>page.locator('#cursor').isVisible(),score=async()=>Number(await page.locator('.track').getAttribute('aria-valuenow'));
+ const visible=async()=>{try{await page.locator('#cursor').waitFor({state:'visible',timeout:8000})}catch(error){await snap('failed');console.log(await page.evaluate(()=>({events:window.events.slice(-20),score:document.querySelector('.track').ariaValueNow,viewport:[innerWidth,innerHeight],at:document.elementFromPoint(139,355)?.id})),errors);throw error}};
+ const snap=n=>page.screenshot({path:out+'/'+n+'.jpg',type:'jpeg',quality:80,scale:'css'});
+ const record={engine,dpr,compat,baseline};
+ // Quick tap and background drag are negative controls.
+ await page.touchscreen.tap(210,332);await page.waitForFunction(()=>document.querySelector('#mood').textContent.includes('猪'),{},{timeout:4000});assert.equal(await score(),0);
+ const start=down([2,148,351]);await wait(85);const finish=end();await Promise.all([start,finish]);await wait(150);record.shortPress=await score();
+ record.tapDurationMs=await page.evaluate(()=>{const a=events.filter(e=>e.type==='pointerdown').at(-1),b=events.filter(e=>e.type==='pointerup').at(-1);return Math.round(b.t-a.t)});console.log('tap',record);
+ if(!baseline)assert.equal(record.shortPress,0,JSON.stringify(record));
+ await down([3,320,150]);await move(3,275,165);await end();assert(!(await ring()));const before=await score();
+ // Do not move the shower contact for ten seconds.
+ await down([4,139,355]);await visible();
+ const cursor=await page.locator('#cursor').evaluate(e=>[parseFloat(e.style.left),parseFloat(e.style.top)]);
+ assert(Math.abs(cursor[0]-139)<2&&cursor[1]<335,cursor);
+ record.cursorOffset=355-cursor[1];
+ const frames=await page.evaluate(()=>new Promise(resolve=>{let times=[];function sample(t){times.push(t);if(t-times[0]<10100)requestAnimationFrame(sample);else resolve(times)}requestAnimationFrame(sample)}));
+ record.holdDurationMs=Math.round(frames.at(-1)-frames[0]);record.meanFPS=+((frames.length-1)*1000/(frames.at(-1)-frames[0])).toFixed(1);
+ record.held=await score();assert(record.held>before);
+ await down([5,40,415]);await wait(260);record.sprayAfterSecond=await ring();
+ if(baseline){console.log(record);assert(!record.sprayAfterSecond||record.shortPress>0);fs.writeFileSync(out+'/touch.json',JSON.stringify(record,null,2));return}
+ assert(record.sprayAfterSecond);await down([6,280,440]);
+ for(let i=1;i<=8;i++){await move(5,40+i*25,415-i*3);await wait(50)}
+ await wait(400);assert(await ring());record.whileTurning=await score();assert(record.whileTurning>record.held,JSON.stringify({record,errors}));await snap('ten-second-two-hand');
+ // On WebKit the dispatcher can lift one contact while others remain.
+ if(engine==='webkit'){
+   await send('touchEnd',[points[2]]);points.splice(2,1);
+   await send('touchEnd',[points[1]]);points.splice(1,1);await wait(100);assert(await ring());record.turnFingerLift=true;
+ }
+ await end();await wait(200);assert(!(await ring()));record.stop=await score();await wait(260);assert.equal(await score(),record.stop);
+ // Two fingers together are a silent orbit; a cancelled stream must not re-arm.
+ await send('touchStart',[[7,120,335],[8,210,345]]);points=[[7,120,335],[8,210,345]];await wait(340);
+ assert(!(await ring()));await move(8,244,323);await end(true);await wait(130);assert.equal(await score(),record.stop);
+ // Turn first on blank background then add shower finger.
+ await down([9,315,152]);await move(9,290,157);await wait(220);await down([10,178,359]);await visible();await end(true);await wait(100);assert(!(await ring()));record.backgroundFirst=true;
+ // The slider owns its own contact in both touch orders.
+ const box=await page.locator('#turn-bar').boundingBox(),bx=Math.round(box.x+box.width/2),by=Math.round(box.y+box.height/2);
+ for(const first of ['bar','body']){
+  if(first==='bar'){await down([11,bx,by]);await down([12,175,350])}else{await down([12,175,350]);await visible();await down([11,bx,by])}
+  await move(11,bx-43,by-4);await visible();assert(await page.locator('#turn-bar').evaluate(el=>el.classList.contains('active')));
+  await end();await wait(120);assert(!(await ring()));assert(!(await page.locator('#turn-bar').evaluate(el=>el.classList.contains('active'))));}
+ record.sliderBothOrders=true;
+ // Move a trusted contact across the drag threshold before releasing.
+ await down([14,155,357]);await move(14,179,352);await visible();await end(true);await wait(240);assert(!(await ring()));
+ // Give a different browsing context focus, causing a trusted window blur during the hold.
+ await down([15,175,354]);await visible();await page.evaluate(()=>{const frame=document.createElement('iframe');frame.style.cssText='position:fixed;width:2px;height:2px;left:0;bottom:0';document.body.append(frame);frame.contentWindow.focus()});
+ await wait(200);assert(!(await ring()));await end();await page.locator('iframe').evaluate(e=>e.remove());
+ const events=await page.evaluate(()=>events);
+ record.trustedCancel=events.some(e=>e.trusted&&e.type==='pointercancel');record.trustedBlur=events.some(e=>e.trusted&&e.type==='blur');assert(record.trustedCancel&&record.trustedBlur);
+ await down([16,165,356]);await visible();await end();record.recovered=true;
+ // Return to the initial pose through the guest menu. The top ear sits above the usual touch offset.
+ await page.reload();await page.waitForFunction(()=>document.querySelector('[data-animal=pig]').getAttribute('aria-pressed')==='true' && document.querySelector('#lesson').hidden && document.querySelector('#fill').style.getPropertyValue('--amount')!=='');
+ await wait(300);await down([18,262,227]);await visible();
+ record.earAimY=await page.locator('#cursor').evaluate(e=>parseFloat(e.style.top));assert(record.earAimY>200);await snap('ear-edge');
+ // Native lostpointercapture while still physically down must shut the tool off.
+ const lastId=await page.locator('canvas').evaluate(el=>{for(let id=0;id<128;id++)if(el.hasPointerCapture(id))return id;throw Error('missing pointer capture')});
+ await page.locator('canvas').evaluate((el,id)=>el.releasePointerCapture(id),lastId);
+ await move(18,226,257);await page.locator('#cursor').waitFor({state:'hidden',timeout:3000});await end();record.captureLoss=true;
+ record.drawingBuffer=await page.locator('canvas').evaluate(e=>[e.width,e.height]);
+ assert.deepEqual(errors,[]);record.errors=errors;fs.writeFileSync(out+'/touch.json',JSON.stringify(record,null,2));console.log(record);
+ }finally{await browser.close();server.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

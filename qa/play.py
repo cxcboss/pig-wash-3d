@@ -1,70 +1,82 @@
-"""Play a complete bath using native browser mouse events and visible controls."""
+"""End-to-end washing with browser pointers. The only observations are rendered UI and its accessibility state."""
 from pathlib import Path
-import http.server,threading,os,sys,json,math,time
+import functools, http.server, json, os, sys, threading
 from playwright.sync_api import sync_playwright
-os.environ['PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS']='1'
-out=Path(os.environ.get('PIG_EVIDENCE','evidence/compat' if '--compat' in sys.argv else 'evidence'));out.mkdir(parents=True,exist_ok=True)
+
+engine=sys.argv[1]
+species=os.getenv('PIG_GUEST','pig')
+guests=['pig','rabbit','bear','capybara']
+assert species in guests
+compat='--compat' in sys.argv
+dpr=int(os.getenv('PIG_DPR','2'))
+width,height=map(int,os.getenv('PIG_VIEW','360x640').split('x'))
+out=Path('test-results/2.0')/(engine+'-'+species+('-compat' if compat else ''))
+out.mkdir(parents=True,exist_ok=True)
 class Quiet(http.server.SimpleHTTPRequestHandler):
  def log_message(self,*args):pass
 srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),Quiet)
 threading.Thread(target=srv.serve_forever,daemon=True).start()
-engine=sys.argv[1]
+os.environ['PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS']='1'
 with sync_playwright() as pw:
- args={'executable_path':os.getenv('PIG_CHROMIUM','/tmp/chromium'),'args':['--enable-unsafe-swiftshader','--use-angle=swiftshader','--no-sandbox']} if engine=='chromium' else {}
- b=getattr(pw,engine).launch(**args);ctx=b.new_context(viewport={'width':360,'height':640},has_touch=True,device_scale_factor=1)
- page=ctx.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
- compat='--compat' in sys.argv
- species=os.environ.get('PIG_GUEST','pig');assert species in ['pig','rabbit','bear']
- page.goto(f'http://127.0.0.1:{srv.server_port}/?animal='+species+('&compat=1' if compat else ''));page.wait_for_timeout(700)
- assert not page.locator('#notice').inner_text()
+ opts={'executable_path':os.getenv('PIG_CHROMIUM','/tmp/chromium'),'args':['--use-angle=swiftshader','--enable-unsafe-swiftshader']} if engine=='chromium' else {}
+ browser=getattr(pw,engine).launch(**opts)
+ page=browser.new_page(viewport={'width':width,'height':height},device_scale_factor=dpr,has_touch=True)
+ errors=[];page.on('pageerror',lambda e:(print('page error',str(e),flush=True) if not errors else None,errors.append(str(e))))
+ page.goto(f'http://127.0.0.1:{srv.server_port}/?animal={species}'+('&compat=1' if compat else ''))
+ page.wait_for_function("document.querySelector('#lesson').hidden && document.querySelector('[data-animal][aria-pressed=true]').dataset.animal===new URL(location).searchParams.get('animal')")
+ pause=page.wait_for_timeout
  def score():return int(page.locator('.track').get_attribute('aria-valuenow'))
- def snap(s):page.screenshot(path=str(out/f'{engine}-{s}.png'))
- def pause(ms):page.wait_for_timeout(ms)
- box=page.locator('canvas').bounding_box();X,Y,W,H=[box[k] for k in ('x','y','width','height')]
- cx=X+W/2;cy=Y+H/2;pix=min(W/3.22,H/3.66)
- def pos(u,v):return (cx+u*pix,cy+v*pix)
+ def snap(name):page.screenshot(path=str(out/(name+'.jpg')),type='jpeg',quality=78,scale='css')
+ def aim(u,v):return (width*(.5+u/3.22),height*.5+width*v/3.22)
  def hold(u,v,ms):
-  page.mouse.move(*pos(u,v));page.mouse.down();pause(ms);page.mouse.up();pause(120)
- def turn(a,e):
-  page.locator('#rotate').click();page.mouse.move(cx,cy);page.mouse.down()
-  page.mouse.move(cx+a*min(W,H)/4.7,cy+e*min(W,H)/4.7,steps=5);page.mouse.up();pause(550);page.locator('#wash').click()
+  page.mouse.move(*aim(u,v));page.mouse.down();pause(ms);page.mouse.up();pause(90)
  def sweep():
-  page.mouse.move(*pos(-1.13,-.93));page.mouse.down()
-  for row in range(9):
-   y=-.93+row*.235
-   for col in range(11):
-    x=-1.18+(col if row%2==0 else 10-col)*.236
-    page.mouse.move(*pos(x,y));pause(80)
-  page.mouse.up();pause(200)
- page.wait_for_function("document.getElementById('lesson').hidden");snap('initial');assert score()==0
- hold(-1.35,-1.4,900);assert score()==0
- hold(-.44,-.04,2800);sat=score();hold(-.44,-.04,2100);again=score();assert again-sat<=1 and sat>0,(sat,again)
- page.mouse.move(*pos(-.27,.14));page.mouse.down();pause(380);snap('washing');page.mouse.up();s=score();pause(500);assert score()==s
- sweep();sweep();front=score();print(engine,'front',front,'local',sat,again,flush=True);assert 18<front<75 and not page.locator('#win').is_visible()
- turn(2.55,0);snap('reverse')
- steps=[(0,0),(1.45,.18),(1.5,-.08),(1.5,-1.46),(2.0,-.13),(.9,2.87),(1.8,0),(-1.6,-1.1)]
- scores=[]
- for a,e in steps:
-  if score()>=86:break
-  if a or e:turn(a,e)
-  if abs(e)>1:snap('underside' if e<0 else 'overhead')
-  sweep();scores.append(score());print(engine,'sweep',scores[-1],flush=True)
- assert score()>=86,scores
+  page.mouse.move(*aim(0,.03));page.mouse.down();pause(220)
+  for ir in range(7):
+   for ic in range(7):
+    u=-1.13+(ic if ir%2==0 else 6-ic)*.375
+    page.mouse.move(*aim(u,-.90+ir*.285));pause(60)
+  page.mouse.up();pause(140)
+ def turn(dx,dy):
+  page.mouse.move(width*.5,height*.5);page.mouse.down(button='right')
+  page.mouse.move(width*(.5+dx),height*.5+width*dy,steps=5);page.mouse.up(button='right');pause(490)
+ page.evaluate("""()=>{const score=document.querySelector('.track'),seek=document.querySelector('#seek'),note=document.querySelector('#notice');
+ window.observed={hints:[],finish:[],score:[]};
+ new MutationObserver(()=>{let v=+score.getAttribute('aria-valuenow');observed.score.push(v);if(!seek.hidden)observed.hints.push(v);if(note.textContent.includes('收尾冲净'))observed.finish.push(v)}).observe(document.querySelector('#stage'),{attributes:true,childList:true,subtree:true,attributeFilter:['aria-valuenow','hidden']})}""")
+ snap('initial');assert score()==0 and page.locator('#seek').is_hidden()
+ hold(-1.43,-1.45,560);assert score()==0
+ for tool in ['foam','jet','shower']:
+  page.locator('#tool-'+tool).click()
+  assert page.locator('#tool-'+tool).get_attribute('aria-pressed')=='true'
+  page.mouse.move(*aim(-.3,.13));page.mouse.down();pause(900);snap(tool);page.mouse.up();pause(130)
+  if tool=='foam':foam_score=score()
+  if tool=='jet':rinse_score=score()
+ assert rinse_score>=foam_score
+ hold(-.3,.13,1400);sat=score();hold(-.3,.13,1500);stationary=score();assert stationary-sat<=1
+ page.evaluate("""()=>{window.inputTrace=[];for(const key of ['pointerdown','pointerup','pointercancel'])document.addEventListener(key,e=>inputTrace.push([key,e.clientX,e.clientY,e.target.id,Math.round(e.timeStamp)]),true)}""")
+ sweep();sweep();front=score();print('front',front,'sat',sat,'rinsed',rinse_score,'input',page.evaluate('inputTrace.slice(-4)'),flush=True);assert 10<front<70 and page.locator('#win').is_hidden(),front
+ turn(.47,.04);snap('turned')
+ for dx,dy in [(0,0),(.34,.07),(.27,-.08),(.38,-.31),(.33,.52),(.48,-.16)]:
+  if not page.locator('#seek').is_hidden():break
+  turn(dx,dy);sweep()
  hints=0
- while score()<100 and hints<68:
+ while not page.locator('#win').is_visible() and hints<50:
+  if page.locator('#seek').is_hidden():pause(750);break
   page.locator('#seek').click();pause(820)
-  mark=page.locator('#cursor').bounding_box()
+  mark=page.locator('#target-ring').bounding_box()
   if not mark:break
-  tx,ty=mark['x']+mark['width']/2,mark['y']+mark['height']/2
-  page.mouse.move(tx,ty);page.mouse.down();pause(710);page.mouse.up();pause(110);hints+=1
-  if hints%5==0:print(engine,'hint',hints,score(),flush=True)
- assert score()==100 and page.locator('#win').is_visible(),(score(),hints)
- pause(1700);snap('complete')
- page.locator('#again').click();pause(350);assert score()==0 and not page.locator('#win').is_visible()
- page.set_viewport_size({'width':320,'height':568});pause(350);snap('320')
- assert page.evaluate('document.documentElement.scrollWidth<=innerWidth && document.documentElement.scrollHeight<=innerHeight')
- for sel in ['#wash','#rotate','#audio']:
-  r=page.locator(sel).bounding_box();assert r and r['x']>=0 and r['x']+r['width']<=321 and r['y']+r['height']<=569
- assert not errors,errors
- result=dict(engine=engine,version=b.version,air=0,stationary=[sat,again],front_only=front,sweeps=scores,hints=hints,complete=100,replay=0,viewport=[320,568],page_errors=errors)
- (out/(engine+'-play.json')).write_text(json.dumps(result,indent=2));print(result,flush=True);b.close()
+  if hints==0:snap('hint')
+  tx=mark['x']+mark['width']/2;ty=mark['y']+mark['height']/2
+  page.mouse.move(tx,ty);page.mouse.down();pause(790);page.mouse.up();pause(240);hints+=1
+  print(species,'hint',hints,score(),flush=True)
+ page.locator('#win').wait_for(timeout=10000);assert score()==100
+ obs=page.evaluate('observed');assert min(obs['hints'])>=65 and min(obs['hints'])<85 and obs['finish'],obs
+ snap('complete');next_guest=species in ('rabbit','capybara')
+ page.locator('#next-guest' if next_guest else '#again').click()
+ page.wait_for_function("document.querySelector('.track').getAttribute('aria-valuenow')==='0' && document.querySelector('#win').hidden")
+ now=page.locator('[data-animal][aria-pressed=true]').get_attribute('data-animal')
+ assert now==(guests[(guests.index(species)+1)%4] if next_guest else species) and not errors
+ renderer=page.locator('#view').evaluate("c=>c.getContext('webgl2')?'WebGL 2':'Canvas 2D'")
+ result=dict(engine=engine,renderer=renderer,version=browser.version,species=species,compat=compat,dpr=dpr,viewport=[width,height],air=0,foam=foam_score,rinsed=rinse_score,stationary=[sat,stationary],front=front,firstHint=min(obs['hints']),autoFinish=obs['finish'],complete=100,nextGuest=now,reset=0,pageErrors=errors)
+ (out/'play.json').write_text(json.dumps(result,indent=2));print(result,flush=True)
+ browser.close()

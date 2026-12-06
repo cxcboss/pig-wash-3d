@@ -1,45 +1,44 @@
-"""Verify the public Pages files against this checkout and use the live shower."""
-import hashlib
-import json
-import os
-import sys
+"""Verify the built resources by HTTPS and interact with the public game using Chromium."""
+import hashlib, json, mimetypes, os, subprocess, sys
 from pathlib import Path
-from urllib.request import Request, urlopen
-from urllib.parse import urljoin
+from urllib.parse import urljoin,urlsplit
+from concurrent.futures import ThreadPoolExecutor
 from playwright.sync_api import sync_playwright
-
-site, revision = sys.argv[1:]
+site,revision=sys.argv[1:]
+out=Path('test-results/2.0/public');out.mkdir(parents=True,exist_ok=True)
 def fetch(url):
-    with urlopen(Request(url, headers={'Cache-Control': 'no-cache', 'User-Agent': 'PigBath-release-verification'}), timeout=20) as response:
-        return response.read()
-
-paths = ['index.html', 'style.css', 'mark.svg', 'game.js'] + sorted(str(p) for p in Path('art').iterdir() if p.is_file())
-verified = {}
-for path in paths:
-    remote = fetch(urljoin(site, path) + '?version=' + revision)
-    assert remote == Path(path).read_bytes(), path
-    verified[path] = hashlib.sha256(remote).hexdigest()
-
+ return subprocess.check_output(['curl','--fail','--silent','--show-error','--location','--max-time','25','--retry','2',url])
+paths=['index.html','style.css','mark.svg','game.js']+[str(f) for folder in ['art','meshes'] for f in sorted(Path(folder).iterdir()) if f.is_file()]
+def verify(p):
+ data=fetch(urljoin(site,p)+'?release='+revision)
+ assert data==Path(p).read_bytes(),p
+ return p,hashlib.sha256(data).hexdigest()
+with ThreadPoolExecutor(max_workers=4) as pool:verified=dict(pool.map(verify,paths))
+url=site+'?release='+revision[:7]
 with sync_playwright() as pw:
-    opts = {'args': ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']}
-    if os.getenv('PIG_CHROMIUM') or Path('/tmp/chromium').exists():
-        opts['executable_path'] = os.getenv('PIG_CHROMIUM', '/tmp/chromium')
-    browser = pw.chromium.launch(**opts)
-    page = browser.new_page(viewport={'width': 390, 'height': 750})
-    errors = []
-    page.on('pageerror', lambda error: errors.append(str(error)))
-    status = page.goto(site, wait_until='networkidle').status
-    assert status == 200
-    page.wait_for_function("document.getElementById('lesson').hidden")
-    assert page.title() == '猪猪冲冲澡'
-    page.mouse.move(155, 363)
-    page.mouse.down()
-    page.wait_for_function("Number(document.querySelector('.track').getAttribute('aria-valuenow')) > 0")
-    page.screenshot(path='evidence/public-pages-washing.png')
-    page.mouse.up()
-    progress = int(page.locator('.track').get_attribute('aria-valuenow'))
-    assert progress > 0 and not errors
-    browser.close()
-report = dict(url=site, revision=revision, status=status, runtimeFiles=verified, cleanAfterHit=progress, errors=errors)
-Path('evidence/public-pages.json').write_text(json.dumps(report, ensure_ascii=False, indent=2))
-print(report)
+ b=pw.chromium.launch(executable_path=os.getenv('PIG_CHROMIUM','/tmp/chromium'),args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+ page=b.new_page(viewport={'width':360,'height':640},device_scale_factor=2)
+ errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+ if os.getenv('PIG_OS_TLS'):
+  def transport(route):
+   target=route.request.url
+   assert target.startswith(site)
+   pathname=urlsplit(target).path
+   route.fulfill(status=200,content_type=('text/html' if pathname.endswith('/') else mimetypes.guess_type(pathname)[0]) or 'application/octet-stream',body=fetch(target))
+  page.route('**/*',transport)
+ status=page.goto(url,timeout=180000).status
+ assert status==200 and '2.0' in page.title()
+ page.wait_for_function("!!document.querySelector('canvas').getContext('webgl2') && document.querySelector('#lesson').hidden")
+ guests={}
+ for animal in ['pig','capybara','rabbit','bear']:
+  if animal!='pig':
+   page.locator('#guests').click();page.locator('[data-animal='+animal+']').click()
+   page.wait_for_function("v=>document.querySelector('[data-animal][aria-pressed=true]').dataset.animal===v",arg=animal)
+  assert page.locator('.track').get_attribute('aria-valuenow')=='0'
+  page.mouse.move(170,356);page.mouse.down();page.wait_for_function("Number(document.querySelector('.track').getAttribute('aria-valuenow'))>0")
+  if animal=='capybara':page.screenshot(path=str(out/'public.jpg'),quality=82,scale='css')
+  page.mouse.up();guests[animal]=int(page.locator('.track').get_attribute('aria-valuenow'))
+ assert not errors
+ report=dict(url=url,commit=revision,webgl2=True,status=status,resources=verified,guests=guests,errors=errors)
+ (out/'public.json').write_text(json.dumps(report,indent=2));print(len(verified),guests)
+ b.close()

@@ -18,9 +18,9 @@ with sync_playwright() as p:
  touch('touchStart',*trail[0]);page.wait_for_timeout(320)
  for a,d in zip(trail,trail[1:]):
   for j in (1,2,3):touch('touchMove',a[0]+(d[0]-a[0])*j/3,a[1]+(d[1]-a[1])*j/3);page.wait_for_timeout(63)
- touch('touchEnd');page.wait_for_timeout(250);page.locator('#rotate').tap();touch('touchStart',-.8,.1)
+ touch('touchEnd');page.wait_for_timeout(250);touch('touchStart',-1.36,-1.36)
  for k in range(18):touch('touchMove',-.8+k*.112,.1-k*.012);page.wait_for_timeout(32)
- touch('touchEnd');page.wait_for_timeout(550);page.locator('#wash').tap();touch('touchStart',.02,-.34)
+ touch('touchEnd');page.wait_for_timeout(550);touch('touchStart',.02,-.34)
  for k in range(17):touch('touchMove',.02-.02*k,-.34+.045*k);page.wait_for_timeout(55)
  touch('touchEnd');page.wait_for_timeout(400);print('Recorded progress',page.locator('.track').get_attribute('aria-valuenow'),flush=True)
  video=page.video;ctx.close();video.save_as('test-results/bath-session.webm');b.close()

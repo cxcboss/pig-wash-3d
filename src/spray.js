@@ -244,7 +244,7 @@ export function createSpray(scene, bath, webgl) {
 
   const ray = new T.Raycaster();
   ray.firstHitOnly = true;
-  const unit = vec(), aPos = vec(), bPos = vec(), right = vec(), up = vec(), dir = vec(), aim = vec(), aimNormal = vec();
+  const unit = vec(), aPos = vec(), bPos = vec(), right = vec(), up = vec(), dir = vec(), aim = vec();
   const normal = vec(), temp = vec(), source = vec(), goalSource = vec(), smoothDir = vec(0, 0, -1);
   const matrix = new T.Object3D(), col = new T.Color(), normalMatrix = new T.Matrix3();
   const shots = Array.from({ length: JETS }, () => ({
@@ -307,17 +307,12 @@ export function createSpray(scene, bath, webgl) {
     aPos.copy(viewRay.origin).addScaledVector(viewRay.direction, 12.5);
     const hitKind = surfacePoint(aPos, viewRay.direction, 10.5, skin, true);
     aim.copy(temp);
-    aimNormal.copy(normal);
     if (hitKind === 'air') {
       // 未直接打中物体时落在原点垂直平面附近，水流自然洒向空中/池面
       const tPlane = (0 - aPos.z) / (viewRay.direction.z || -1);
       aim.copy(aPos).addScaledVector(viewRay.direction, Math.max(2.2, Math.min(6.2, tPlane)));
-      aimNormal.copy(planeNormal);
     }
 
-    primaryHit.kind = hitKind;
-    primaryHit.point.copy(aim);
-    primaryHit.normal.copy(aimNormal);
 
     // 优雅不遮挡视线的右手握持位置（右偏 0.90、下偏 0.50、前探 2.05）：
     // 既让玩家清清楚楚欣赏完整水柱/高压射流/泡泡束与落点 Q 弹凹陷，又保持指哪打哪零视差！
@@ -358,19 +353,6 @@ export function createSpray(scene, bath, webgl) {
       const [dx, dy] = dots[i];
       s.start.copy(source).addScaledVector(right, dx * nozzleSpread).addScaledVector(up, dy * nozzleSpread);
 
-      // 所有瞄准动物的水束都在视觉上精准射向落点周围，不再被半路侧面盲目截断导致水流消失
-      if (i === 0 && hitKind !== 'air') {
-        s.path[0].copy(s.start);
-        s.path[1].copy(s.start).lerp(aim, 0.5);
-        s.path[1].y += drop * 0.45;
-        s.path[2].copy(aim);
-        s.pieces = 2;
-        s.kind = hitKind;
-        s.n.copy(aimNormal);
-        s.end.copy(aim);
-        continue;
-      }
-
       const flutter = (isJet ? 0.004 : 0.011) * Math.sin(t * 22 + i * 7.3);
       bPos.copy(aim)
         .addScaledVector(right, dx * (spread + flutter))
@@ -402,6 +384,10 @@ export function createSpray(scene, bath, webgl) {
       }
       s.end.copy(s.path[s.pieces]);
     }
+    const center = shots[0];
+    primaryHit.kind = center.kind;
+    primaryHit.point.copy(center.end);
+    primaryHit.normal.copy(center.n);
     return { primary: primaryHit, shots };
   }
 
@@ -587,7 +573,8 @@ export function createSpray(scene, bath, webgl) {
       glintsMat.color.set(isJet ? '#ffffff' : isFoam ? '#fff0fa' : '#e0fbff');
 
       if (veil.visible) {
-        const core = Math.min(1.05, source.distanceTo(aim) * 0.65);
+        let core = 1.05;
+        for (const shot of shots) if (shot.pieces) core = Math.min(core, shot.start.distanceTo(shot.end) * 0.65);
         const width = isJet ? 0.055 + core * 0.045 : 0.11 + core * 0.11;
         veil.position.copy(source).addScaledVector(smoothDir, core * 0.5);
         veil.quaternion.copy(rig.quaternion);

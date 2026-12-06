@@ -20,7 +20,7 @@ with sync_playwright() as pw:
     page.mouse.move(15,260);page.mouse.down();page.wait_for_timeout(450);page.mouse.up();assert score()==0
     page.mouse.move(165,362);page.mouse.down();page.wait_for_timeout(1600);assert score()>0
     page.screenshot(path='evidence/software-washing.png');page.mouse.up();s=score()
-    page.locator('#rotate').click();page.mouse.move(113,360);page.mouse.down();page.mouse.move(302,381,steps=8);page.mouse.up();page.wait_for_timeout(600)
+    page.mouse.move(113,360);page.mouse.down(button='right');page.mouse.move(302,381,steps=8);page.mouse.up(button='right');page.wait_for_timeout(600)
     assert score()==s;page.screenshot(path='evidence/software-reverse.png')
     page.set_viewport_size({'width':1080,'height':730});page.wait_for_timeout(700);page.screenshot(path='evidence/software-desktop.png')
     assert not errors,errors

@@ -2,7 +2,7 @@
 // - 离线量化网格秒开 + 空闲后台预加载其余客人与头像
 // - 宽幅花洒 / 高压水柱 (2.2x + 深 Q 弹) / 泡泡浴 (立体珠光泡沫 + 2.15x 融泥联动 + 满屏泡泡爆裂)
 // - 5 部位洗净播报 + 五声音阶叮 + 金色闪星；65%+ PowerWash 金光找残泥持续锁定；95.5% 自动收尾冲净至 100%
-// - 40ms 起手冲水 + 相机空间四元数轨迹球（划空白背景转身 + 底部单拇指滑条 + 倾斜自动回正）+ 零阴影每帧重绘
+// - 轻点拍拍、长按或拖动冲水 + 相机空间四元数轨迹球（划空白背景转身 + 底部单拇指滑条 + 倾斜自动回正）+ 零阴影每帧重绘
 import * as T from 'three';
 import { makePig, dirtAt, GUESTS, GUEST_MAP, PART_NAMES } from './pig.js';
 import { preloadOtherMeshes, preloadImages } from './mesh-loader.js';
@@ -27,6 +27,8 @@ catch { queryParams = new URLSearchParams(); }
 
 // 优先 WebGL 渲染，失败或 ?compat=1 降级为软件光栅渲染
 let renderer;
+const maxDpr = Math.min(devicePixelRatio, 1.65);
+let slowFrames = 0, fastFrames = 0;
 if (queryParams.get('compat') === '1') {
   renderer = new SoftwareBath(canvas);
 } else {
@@ -37,7 +39,7 @@ if (queryParams.get('compat') === '1') {
   }
 }
 if (renderer.isWebGLRenderer) {
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.65));
+  renderer.setPixelRatio(maxDpr);
   renderer.shadowMap.enabled = true;
   // 关闭每帧阴影图自动更新：静态浴场仅在初始化和 resize 时烘焙 1 次阴影图
   renderer.shadowMap.autoUpdate = false;
@@ -134,7 +136,8 @@ function showLesson() {
 
 // 触控与射线复用变量
 const touches = new Map();
-let gesture = null, lock = false, startAt = 0, quiet = true;
+const HOLD_MS = 160;
+let gesture = null, lock = false, quiet = true;
 const ray = new T.Raycaster();
 ray.firstHitOnly = true;
 const ndc = new T.Vector2();
@@ -591,6 +594,9 @@ function pose(dt) {
   }
 
   // 检测动物倾斜度或缩放偏离：倾斜超过约 28° 自动弹出“回正”按钮
+  localUpVec.set(0, 0, 1).applyQuaternion(targetQuat);
+  const heading = Math.round(T.MathUtils.radToDeg(T.MathUtils.euclideanModulo(Math.atan2(localUpVec.x, localUpVec.z) - 0.58 + Math.PI, 2 * Math.PI) - Math.PI));
+  if (String(heading) !== turnBar.getAttribute('aria-valuenow')) turnBar.setAttribute('aria-valuenow', heading);
   localUpVec.set(0, 1, 0).applyQuaternion(targetQuat);
   const tilted = localUpVec.y < 0.88 || Math.abs(goalZoom - 1) > 0.14;
   $('recenter').hidden = won || autoFinishing || !tilted;
@@ -925,78 +931,76 @@ function pair() {
   return { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2, d: Math.hypot(a[1].x - a[0].x, a[1].y - a[0].y) };
 }
 
-/** 清理超时残留的死触点，彻底防双指切单指锁死 */
-function pruneStaleTouches() {
-  const now = performance.now();
-  for (const [id, info] of touches) {
-    if (now - info.lastAt > 8000) touches.delete(id);
-  }
-  if (touches.size < 2) { lock = false; gesture = null; }
-  if (touchOwner !== null && !touches.has(touchOwner)) { touchOwner = null; stop(); }
-  if (turnOwner !== null && !touches.has(turnOwner)) turnOwner = null;
+function toolReady(finger) {
+  return finger && (finger.moved || finger.held);
+}
+
+// Let queued pointerup/cancel events run before committing a stationary press on a slow frame.
+function armHold(id, finger) {
+  finger.timer = setTimeout(() => {
+    requestAnimationFrame(() => {
+      setTimeout(() => { if (touches.get(id) === finger) finger.held = true; }, 0);
+    });
+  }, HOLD_MS);
+}
+
+// A touch belongs to its original control until the browser releases or cancels it.
+function startTool(e) {
+  touchOwner = e.pointerId;
+  aiming = quiet = firstSprayTick = true;
+  sound.haptic(6, 35);
+}
+
+function aimOnBody(e) {
+  setAim(e);
+  const target = pickAt(x, y);
+  if (target) return true;
+  const directY = e.clientY - rect.top;
+  const near = hitAnimalNear(x, directY) || hitAnimalNear(x, y);
+  if (!near) return false;
+  const pixel = pointTemp.copy(near.point).project(cam);
+  x = (pixel.x + 1) * rect.width / 2;
+  y = (1 - pixel.y) * rect.height / 2;
+  return true;
 }
 
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
 function press(e) {
-  if (won || autoFinishing || !pig) return;
-  pruneStaleTouches();
+  if (won || autoFinishing || !pig || touches.has(e.pointerId) || touches.size + Number(!!turnBarDrag) >= 2) return;
   dismissLesson();
   $('choices').hidden = true;
   $('guests').setAttribute('aria-expanded', 'false');
   e.preventDefault();
   sound.init();
   try { canvas.setPointerCapture(e.pointerId); } catch {}
-
-  const now = performance.now();
-  const isRightOrMid = e.button === 2 || e.button === 1;
-  touches.set(e.pointerId, {
-    x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY,
-    at: now, lastAt: now, moved: false, multi: false
-  });
-
-  // 双指操作处理（边冲边转 或 双指捏合缩放旋转，绝不锁死）
-  if (touches.size === 2) {
-    for (const finger of touches.values()) finger.multi = true;
-    // 若第一指已在冲水超过 90ms，第二指作为独立转身手（支持双指边冲边转）
-    if (!isRightOrMid && touchOwner !== null && now - startAt >= 90) {
+  const first = touches.values().next().value;
+  const wantsTurn = e.button === 2 || e.button === 1;
+  const finger = {x:e.clientX, y:e.clientY, startX:e.clientX, startY:e.clientY, captured:canvas.hasPointerCapture?.(e.pointerId) === true, eventAt:e.timeStamp, held:false, moved:false, multi:!!first || !!turnBarDrag};
+  touches.set(e.pointerId, finger);
+  armHold(e.pointerId, finger);
+  if (first) {
+    first.multi = true;
+    if (touchOwner !== null && (!quiet || toolReady(first))) {
       turnOwner = e.pointerId;
       return;
     }
-    // 否则进入双指捏合缩放 + 轨迹球旋转
+    if (turnOwner !== null && toolReady(first) && !wantsTurn && aimOnBody(e)) {
+      startTool(e);
+      return;
+    }
     lock = true;
     touchOwner = turnOwner = null;
     stop();
     gesture = pair();
     return;
   }
-  if (touches.size > 2 || lock) return;
-
-  // 右键/中键直接转身
-  if (isRightOrMid) {
+  if (wantsTurn || !aimOnBody(e)) {
     turnOwner = e.pointerId;
     canvas.style.cursor = 'grabbing';
     return;
   }
-
-  // 单手智能直觉操控：点在动物身上 -> 立刻冲水/搓泡；划在空白背景 -> 直接轨迹球转身！
-  setAim(e);
-  const rawX = e.clientX - rect.left;
-  const rawY = e.clientY - rect.top;
-  const onBody = hitAnimalNear(rawX, rawY) || (kind === 'touch' && hitAnimalNear(x, y));
-
-  if (!onBody) {
-    turnOwner = e.pointerId;
-    canvas.style.cursor = 'grabbing';
-    return;
-  }
-
-  touchOwner = e.pointerId;
-  startAt = now;
-  aiming = true;
-  quiet = true;
-  firstSprayTick = true;
-  sound.haptic(6, 35);
+  startTool(e);
 }
 
 canvas.addEventListener('pointerdown', press);
@@ -1008,7 +1012,6 @@ canvas.addEventListener('pointermove', e => {
   const dx = e.clientX - f.x, dy = e.clientY - f.y;
   f.x = e.clientX;
   f.y = e.clientY;
-  f.lastAt = performance.now();
   if (Math.hypot(f.x - f.startX, f.y - f.startY) > 6) f.moved = true;
 
   if (lock) {
@@ -1030,7 +1033,7 @@ canvas.addEventListener('pointermove', e => {
   if (turnOwner === e.pointerId) {
     rotateTrackball(dx, dy, 1.0);
   } else if (touchOwner === e.pointerId) {
-    setAim(e);
+    aimOnBody(e);
   }
 });
 
@@ -1040,8 +1043,8 @@ function release(e) {
   const wasTouchOwner = touchOwner === e.pointerId;
   const wasTurnOwner = turnOwner === e.pointerId;
 
-  // 轻点拍拍动物互动（<175ms 且未明显拖动）
-  if (wasTouchOwner && e.type === 'pointerup' && !f.multi && !f.moved && performance.now() - f.at < 175 && !won && !autoFinishing) {
+  // Only a tap that never started the tool can pat the animal.
+  if (wasTouchOwner && e.type === 'pointerup' && !f.multi && !f.moved && quiet && e.timeStamp - f.eventAt < HOLD_MS && !won && !autoFinishing) {
     const r = canvas.getBoundingClientRect();
     const h = pickAt(e.clientX - r.left, e.clientY - r.top) || pickAt(x, y);
     if (h) {
@@ -1052,6 +1055,7 @@ function release(e) {
     }
   }
 
+  clearTimeout(f.timer);
   touches.delete(e.pointerId);
   if (wasTouchOwner) { touchOwner = null; stop(); }
   if (wasTurnOwner) { turnOwner = null; canvas.style.cursor = 'crosshair'; }
@@ -1078,6 +1082,7 @@ for (const evt of ['pointerup', 'pointercancel', 'lostpointercapture']) {
 }
 
 function abandon() {
+  for (const finger of touches.values()) clearTimeout(finger.timer);
   touches.clear();
   gesture = null;
   lock = false;
@@ -1090,6 +1095,8 @@ function abandon() {
   stop();
 }
 window.addEventListener('blur', abandon);
+window.addEventListener('pagehide', abandon);
+for (const name of ['pointerup', 'pointercancel']) window.addEventListener(name, release);
 document.addEventListener('visibilitychange', () => { if (document.hidden) abandon(); });
 
 canvas.addEventListener('wheel', e => {
@@ -1102,8 +1109,15 @@ const turnBar = $('turn-bar');
 const turnKnob = $('turn-knob');
 let turnBarDrag = null;
 
+turnBar.addEventListener('keydown', e => {
+  if (won || autoFinishing || !['ArrowRight', 'ArrowLeft', 'Home'].includes(e.key)) return;
+  e.preventDefault();
+  if (e.key === 'Home') recenterPose();
+  else rotateTrackball((e.key === 'ArrowRight' ? 1 : -1) * Math.min(rect.width, rect.height) * 0.06, 0);
+});
 turnBar.addEventListener('pointerdown', e => {
-  if (won || autoFinishing) return;
+  if (won || autoFinishing || turnBarDrag || touches.size >= 2 || turnOwner !== null) return;
+  if (touchOwner !== null) touches.get(touchOwner).multi = true;
   e.preventDefault();
   dismissLesson();
   sound.init();
@@ -1180,7 +1194,20 @@ for (const b of $('choices').querySelectorAll('button')) {
 function tick(now) {
   requestAnimationFrame(tick);
   if (rect.width !== canvas.clientWidth || rect.height !== canvas.clientHeight) size();
-  const dt = Math.min(0.10, Math.max(0.001, (now - lastFrame) / 1000));
+  const frameMs = now - lastFrame;
+  if (renderer.isWebGLRenderer && !document.hidden) {
+    slowFrames = aiming && frameMs > 65 ? slowFrames + 1 : 0;
+    fastFrames = frameMs < 24 ? fastFrames + 1 : 0;
+    const ratio = renderer.getPixelRatio();
+    if (slowFrames >= 6 && ratio > Math.min(1, maxDpr)) {
+      renderer.setPixelRatio(Math.max(Math.min(1, maxDpr), ratio - 0.35));
+      slowFrames = 0;
+    } else if (fastFrames >= 180 && ratio < maxDpr) {
+      renderer.setPixelRatio(Math.min(maxDpr, ratio + 0.20));
+      fastFrames = 0;
+    }
+  }
+  const dt = Math.min(0.10, Math.max(0.001, frameMs / 1000));
   lastFrame = now;
   time += dt;
 
@@ -1211,11 +1238,13 @@ function tick(now) {
     if (u >= 1) finish();
   }
 
-  // 冲水起手延迟压至 40ms（一旦拖动则 0ms 瞬发），首帧立即执行 scrub，跟手零发粘！
+  // Stationary taps and held tools have disjoint timing. Deliberate drags start immediately.
+  // Some embedded browsers defer lostpointercapture until the next dispatched pointer event.
+  for (const [pointerId, finger] of touches) {
+    if (finger.captured && !canvas.hasPointerCapture(pointerId)) release({pointerId, type:'lostpointercapture'});
+  }
   const ownerFinger = touchOwner !== null ? touches.get(touchOwner) : null;
-  const spraying = aiming && !lock && !won && !autoFinishing && (
-    (ownerFinger && ownerFinger.moved) || (performance.now() - startAt >= 40)
-  );
+  const spraying = aiming && !lock && !won && !autoFinishing && toolReady(ownerFinger);
   if (spraying) {
     if (quiet) {
       sound.water(true, activeTool);
