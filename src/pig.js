@@ -52,6 +52,12 @@ export const GUESTS = [
   }
 ];
 
+GUESTS.push(
+ {id:'dumpling',name:'芝麻团',mudName:'黑糖泥',mudLight:'#a58876',mudDark:'#4d393a',mudSplash:'#8e7567',mudPuddle:'rgba(126,90,77,.52)',mudRough:.66},
+ {id:'ginger',name:'姜糖仔',mudName:'黄姜泥',mudLight:'#c99a5b',mudDark:'#865b37',mudSplash:'#bf935f',mudPuddle:'rgba(166,121,67,.55)',mudRough:.62},
+ {id:'panda',name:'环尾小熊猫',mudName:'林间松泥',mudLight:'#ad9572',mudDark:'#5e6048',mudSplash:'#8f8767',mudPuddle:'rgba(115,111,76,.54)',mudRough:.63},
+ {id:'lamb',name:'奶泡羊',mudName:'草甸湿泥',mudLight:'#b6a079',mudDark:'#726844',mudSplash:'#998c65',mudPuddle:'rgba(128,119,80,.55)',mudRough:.64}
+);
 export const GUEST_MAP = Object.fromEntries(GUESTS.map(g => [g.id, g]));
 export const PART_NAMES = ['脸蛋', '耳朵', '肚肚', '背背', '屁屁'];
 
@@ -59,7 +65,7 @@ function stripe(x) { return 0.5 + 0.5 * Math.sin(x); }
 
 /** 生成自然富有层次的初始泥斑分布（避开眼睛、高光鼻尖与头顶正中少量留白） */
 export function dirtAt(x, y, z, seed, species = 'pig') {
-  const ax = Math.abs(x), t = seed;
+  const ax = Math.abs(x), t = seed + ({dumpling:1.9,ginger:3.3,panda:4.1,lamb:5.2}[species] || 0);
   const wave =
     0.40 * Math.sin(x * 5.6 + z * 4.2 + t + 1.6 * Math.sin(y * 4)) +
     0.32 * Math.sin(y * 8.8 - z * 3.5 + x * 1.9 + t * 0.4) +
@@ -88,9 +94,10 @@ export function classifyPart(species, x, y, z) {
   if (species === 'rabbit' && y > 0.76 && Math.abs(x) > 0.12) return 1;
   if (species === 'bear' && y > 0.66 && Math.abs(x) > 0.30 && z > 0.25) return 1;
   if (species === 'capybara' && y > 0.54 && Math.abs(x) > 0.28 && z > 0.05 && z < 0.48) return 1;
-  if (species === 'pig' && y > 0.60 && Math.abs(x) > 0.28 && z > 0.16) return 1;
+  if (['pig','dumpling','ginger','panda'].includes(species) && y > 0.60 && Math.abs(x) > 0.28 && z > 0.16) return 1;
 
   // 2. 脸蛋（头部前方与吻部）
+  if(species==='lamb' && Math.abs(x)>.47 && y>.27 && z>.27)return 1;
   const faceZCut = species === 'capybara' ? 0.56 : species === 'rabbit' ? 0.54 : 0.66;
   if (z > faceZCut && y > -0.26) return 0;
 
@@ -381,9 +388,9 @@ export function buildAnimal(species, meshData) {
     }
   } else {
     // 小猪与栗子熊：保留经典可爱五官并微调贴合光滑曲面
-    const bear = species === 'bear';
+    const bear = ['bear','panda','lamb'].includes(species);
     for (const side of [-1, 1]) {
-      const ex = side * 0.365, ey = bear ? 0.349 : 0.287, ez = faceZ(ex, ey);
+      const ex = side * (species==='lamb'?.275:species==='ginger'?.30:.365), ey = bear ? 0.349 : 0.287, ez = faceZ(ex, ey);
       const eye = new T.Group();
       eye.position.set(ex, ey, ez + 0.012);
       eye.rotation.y = side * 0.49;

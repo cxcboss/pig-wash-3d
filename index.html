@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <meta name="theme-color" content="#8acfc0">
-  <title>猪猪冲冲澡 · 超级解压 2.0</title>
+  <title>猪猪冲冲澡 · 温泉汤印</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=4b6b8ce705aa">
+  <link rel="stylesheet" href="style.css?v=d2e46512e0d4">
 </head>
 <body>
   <main id="stage" aria-label="猪猪冲冲澡">
@@ -54,9 +54,17 @@
           <img src="art/guest-capybara.png" alt="" width="44" height="44" decoding="sync" loading="eager">
           <span>水豚君</span>
         </button>
+        <button type="button" data-animal="dumpling" aria-pressed="false"><img src="art/guest-dumpling.png" alt="" width="44" height="44"><span>芝麻团</span></button>
+        <button type="button" data-animal="ginger" aria-pressed="false"><img src="art/guest-ginger.png" alt="" width="44" height="44"><span>姜糖仔</span></button>
+        <button type="button" data-animal="panda" aria-pressed="false"><img src="art/guest-panda.png" alt="" width="44" height="44"><span>环尾小熊猫</span></button>
+        <button type="button" data-animal="lamb" aria-pressed="false"><img src="art/guest-lamb.png" alt="" width="44" height="44"><span>奶泡羊</span></button>
       </div>
     </div>
 
+    <button id="order-badge" aria-controls="orders" aria-expanded="false">♨ 汤印</button>
+    <section id="orders" hidden aria-label="温泉挑战"><header><b>温泉汤印册</b><button id="orders-close" aria-label="合上汤印册">×</button></header><small id="order-record"></small><div id="order-map"></div><button id="orders-free">自由泡澡</button></section>
+    <aside id="order-hud" hidden><b id="order-name"></b><time id="order-clock"></time><span id="order-goal"></span><span id="supply-water" hidden>💧 <meter min="0" max="1"></meter> <b></b></span><span id="supply-foam" hidden>🫧 <meter min="0" max="1"></meter> <b></b></span></aside>
+    <div id="order-loss" hidden><b id="loss-name"></b><button id="order-retry">再试一次</button><button id="loss-free">自由泡澡</button></div>
     <!-- 左侧快捷功能列（洁净度瓶下方）：65%+ 找残泥 & 倾斜自动回正 -->
     <div class="hud-left">
       <button id="seek" class="side-btn seek" type="button" aria-label="找找残泥" hidden>
@@ -122,6 +130,6 @@
       </button>
     </div>
   </main>
-  <script type="module" src="game.js?v=0b3f60f87aa478a2"></script>
+  <script type="module" src="game.js?v=614937c3c0c1b45a"></script>
 </body>
 </html>

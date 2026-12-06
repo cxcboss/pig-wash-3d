@@ -269,6 +269,7 @@ export function bath(scene) {
 
   return {
     contact,
+    useBackdrop() { for(const child of world.children) if(child!==contact && child!==inset) child.visible=false; },
     wetAt,
     /** 根据动物实时四元数旋转后的 XZ 投影包围盒更新柔软接触阴影 */
     updateContact(cx, cz, sx, sz, lift = 0) {

@@ -4,7 +4,7 @@ const fs=require('node:fs'), path=require('node:path'),assert=require('node:asse
 process.env.PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS='1';
 (async()=>{
  const engine=process.argv[2],compat=process.argv.includes('--compat'),baseline=process.argv.includes('--baseline');
- const dir=path.resolve(process.env.PIG_ROOT||'.'),out=path.resolve('test-results/2.0',engine+'-touch'+(compat?'-compat':'')+(baseline?'-baseline':''));
+ const dir=path.resolve(process.env.PIG_ROOT||'.'),out=path.resolve('test-results/v3',engine+'-touch'+(compat?'-compat':'')+(baseline?'-baseline':''));
  fs.mkdirSync(out,{recursive:true});
  const server=createServer((req,res)=>{
   const uri=new URL(req.url,'http://localhost'),file=path.join(dir,uri.pathname==='/'?'index.html':uri.pathname);

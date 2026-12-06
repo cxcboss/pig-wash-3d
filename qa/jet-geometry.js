@@ -13,7 +13,7 @@ window.checkJetGeometry=async()=>{
  const right=V(1,0,0),up=V(0,1,0).applyQuaternion(camera.quaternion),forward=V(0,0,-1).applyQuaternion(camera.quaternion);
  const aim=new T.Raycaster(),audit=new T.Raycaster();audit.firstHitOnly=true;
  const report={maximumPermittedInset:.035,profiles:[],penetrations:0};
- for(const species of ['pig','rabbit','bear','capybara']){
+ for(const species of ['pig','rabbit','bear','capybara','dumpling','ginger','panda','lamb']){
   const {group,skin,p}=await makePig(species);scene.add(group);
   for(const tool of ['shower','jet','foam']){
   const counts={species,tool,poses:0,paths:0,segments:0,body:0,stone:0,solid:0,pool:0,air:0};

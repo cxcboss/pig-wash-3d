@@ -9,12 +9,7 @@ import path from 'node:path';
 import { build } from 'esbuild';
 
 const require = createRequire(import.meta.url);
-let playwright;
-try {
-  playwright = require('playwright');
-} catch {
-  playwright = require('/Users/chenxincheng/.npm-global/lib/node_modules/playwright');
-}
+const playwright = require('playwright');
 
 const doInspect = process.argv.includes('--inspect');
 const outDir = 'test-results/asset-bake';
@@ -93,6 +88,7 @@ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const port = server.address().port;
 
 const browser = await playwright.chromium.launch({
+  executablePath: process.env.PIG_CHROMIUM || undefined,
   args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader']
 });
 
@@ -102,7 +98,7 @@ try {
   await page.goto(`http://127.0.0.1:${port}/${outDir}/index.html`, { waitUntil: 'load' });
 
   // 1. 烘焙 4 张 3D 动物头像（224x224 透明底，居中饱满）
-  for (const species of ['pig', 'rabbit', 'bear', 'capybara']) {
+  for (const species of ['pig', 'rabbit', 'bear', 'capybara', 'dumpling', 'ginger', 'panda', 'lamb']) {
     const raw = await page.evaluate(s => window.guestPortrait(s), species);
     const fitted = await page.evaluate(u => window.trimAndFit(u, 224, 10), raw);
     await writeFile(`art/guest-${species}.png`, Buffer.from(fitted.split(',')[1], 'base64'));

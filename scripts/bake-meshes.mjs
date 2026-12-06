@@ -4,7 +4,7 @@ import { extractSmoothedMesh, SPECIES_FIELDS } from '../src/animals-sdf.js';
 
 const MAGIC = 0x44335750; // ASCII 'PW3D' 小端序
 const VERSION = 2;
-const SPECIES_LIST = ['pig', 'rabbit', 'bear', 'capybara'];
+const SPECIES_LIST = process.argv.length>2 ? process.argv.slice(2) : Object.keys(SPECIES_FIELDS);
 
 /** 校验闭合流形网格拓扑，确保零反转面、零裂边、单一连通分量 */
 function verifyTopology(indices, vertexCount) {

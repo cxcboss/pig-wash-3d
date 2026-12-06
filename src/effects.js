@@ -140,7 +140,13 @@ export function soundscape() {
       if (tap || Math.random() > 0.5) note(base * 1.05, base * 0.94, 0.15, 0.10, 0.09, 'triangle');
       return;
     }
-    const base = (kind === 'bear' ? 168 : kind === 'rabbit' ? 620 : 283) * jitter;
+    if(kind==='lamb'){
+      [0,.075,.15].forEach((at,i)=>note(335*jitter,(i===2?254:405)*jitter,.09,at,.085,'triangle'));return;
+    }
+    if(kind==='panda'){
+      note(475*jitter,710*jitter,.09,0,.10,'sine');note(685*jitter,420*jitter,.12,.08,.09,'triangle');return;
+    }
+    const base = ({bear:168,rabbit:620,dumpling:216,ginger:380,pig:283}[kind]||283)*jitter;
     const face = part === 'face', high = face ? 1.34 : 1.13;
     note(base, base * high, tap ? 0.105 : 0.15, 0, kind === 'rabbit' ? 0.095 : 0.16, kind === 'bear' ? 'sine' : 'triangle');
     if (face || Math.random() > 0.42) note(base * high, base * (face ? 0.89 : 1.28), 0.12, 0.09, 0.10);

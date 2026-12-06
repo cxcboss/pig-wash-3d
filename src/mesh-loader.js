@@ -79,6 +79,7 @@ export async function loadAnimalMesh(species, basePath = 'meshes') {
     const buffer = await res.arrayBuffer();
     const decoded = decodeBinaryMesh(buffer);
     meshCache.set(species, decoded);
+    if(meshCache.size>3)meshCache.delete(meshCache.keys().next().value);
     pendingFetches.delete(species);
     return decoded;
   })().catch(err => {

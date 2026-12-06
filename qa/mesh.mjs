@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import { decodeBinaryMesh } from '../src/mesh-loader.js';
 
-for (const species of ['pig', 'rabbit', 'bear', 'capybara']) {
+for (const species of ['pig', 'rabbit', 'bear', 'capybara', 'dumpling', 'ginger', 'panda', 'lamb']) {
   const raw = await readFile(`meshes/${species}.bin`);
   const buf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
   const { vertexCount, indices } = decodeBinaryMesh(buf);

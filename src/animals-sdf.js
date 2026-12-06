@@ -169,7 +169,37 @@ export function capybaraField(x, y, z) {
   return d;
 }
 
+// Each piglet has its own baked head, snout proportions, ears and silhouette.
+function dumplingField(x,y,z) {
+  const ear=smooth(y,.49,.86)*smooth(z,.15,.55);
+  return pigField(x/(1.09+.12*ear),(y+.03)/(.87-.22*ear),z/(z>0?.94:.91));
+}
+function gingerField(x,y,z) {
+  const crown=smooth(y,.47,.88);
+  return pigField(x/(.85-.09*crown),y/(.92+.15*crown),z/.86);
+}
+function pandaField(x,y,z) {
+  const a=Math.abs(x);
+  let d=join(oval(x,y+.07,z+.23,.68,.62,.83),oval(x,y-.24,z-.49,.66,.54,.56),.18);
+  d=join(d,oval(x,y-.10,z-.96,.32,.20,.25),.11);
+  const h=y-.73,taper=clamp(1-h*1.6,.55,1.24);
+  d=join(d,oval(a-.45-.27*h,h,z-.46,.206*taper,.274,.13*taper),.1);
+  for(const zz of [-.54,.45])d=join(d,oval(a-.39,y+.55,z-zz,.205,.285,.222),.11);
+  for(let i=0;i<9;i++){const t=i/8;d=join(d,oval(x-.58*t,y-.02-.34*t*t,z+.84+.52*t,.23-.09*t,.23-.08*t,.25-.12*t),.08)}
+  return d;
+}
+function lambField(x,y,z) {
+  const a=Math.abs(x);
+  let d=join(oval(x,y+.02,z+.24,.72,.68,.89),oval(x,y-.18,z-.56,.50,.48,.55),.16);
+  d=join(d,oval(x,y-.03,z-1.02,.32,.23,.25),.11);
+  d=join(d,oval(a-.60,y-.49+(a-.46)*.56,z-.55,.34,.139,.153),.09);
+  for(const zz of [-.53,.42])d=join(d,oval(a-.39,y+.57,z-zz,.155,.33,.17),.10);
+  d=join(d,oval(x,y+.01,z+1.14,.20,.21,.22),.08);
+  for(const [cx,cy,cz,sz] of [[0,.64,.48,.255],[.22,.60,.42,.215],[.25,.61,.13,.22],[.40,.44,-.28,.28],[.23,.52,-.63,.24]])d=join(d,oval(a-cx,y-cy,z-cz,sz,sz*.82,sz),.07);
+  return d;
+}
 export const SPECIES_FIELDS = {
+  dumpling:dumplingField, ginger:gingerField, panda:pandaField, lamb:lambField,
   pig: pigField,
   rabbit: rabbitField,
   bear: bearField,
@@ -179,6 +209,27 @@ export const SPECIES_FIELDS = {
 /** 离线计算每位动物的线性空间顶点色彩（RGB 0..1） */
 export function shadeVertex(species, x, y, z, outColor) {
   const ax = Math.abs(x);
+  if (['dumpling','ginger','panda','lamb'].includes(species)) {
+    const mix=(hex,weight)=>outColor.lerp(new T.Color(hex),clamp(weight,0,1));
+    if(species==='dumpling'||species==='ginger'){
+      const black=species==='dumpling';outColor.set(black?'#fff0d7':'#eab17f');
+      const spots=black?Math.sin(z*4+x*3+y*1.4)+.33*Math.cos(y*5-x*3):Math.sin((x+.18*Math.sin(z*3))*15);
+      mix(black?'#55434c':'#8d5f43',black?smooth(spots,.34,.49):smooth(spots,.16,.74)*smooth(y,.12,.56)*(1-smooth(z,.08,.74)));
+      mix('#ee9c9c',smooth(z,black?1.17:1.08,black?1.28:1.17));mix('#ad7264',1-smooth(y,-.82,-.66));
+    }else if(species==='panda'){
+      outColor.set('#c46a39');mix('#523d3e',1-smooth(y,-.48,-.05));
+      mix('#f8e2c4',smooth(z,.62,.93)*(1-smooth(Math.abs(y-.12),.17,.30)));
+      mix('#ffead3',Math.exp(-((ax-.34)**2/.017+(y-.46)**2/.012))*smooth(z,.58,.86));
+      mix('#613c38',smooth(-z,.90,1.08)*smooth(Math.cos((z+.2*x)*26),-.10,.40)*.8);
+      mix('#ffe7c8',smooth(y,.81,.97));
+    }else{
+      outColor.set('#f6e4cd');mix('#947464',smooth(z,.62,.91)*(1-smooth(y,.48,.62)));
+      mix('#a48477',smooth(ax,.57,.76)*smooth(z,.24,.49)*smooth(y,.12,.32));
+      mix('#6e554e',1-smooth(y,-.85,-.68));
+      mix('#fff7da',.13*(1+Math.cos(x*19)*Math.sin(y*18+z*13)));
+    }
+    return;
+  }
   if (species === 'pig') {
     const colors = ['#ffb7a9', '#f39291', '#ef8986', '#803f41', '#c58275'].map(c => new T.Color(c));
     outColor.copy(colors[0]);
@@ -270,7 +321,7 @@ export function extractSmoothedMesh(species) {
     rabbit:   { step: 0.062, ox: -1.00, oy: -1.06, oz: -1.48, nx: 34, ny: 47, nz: 47 },
     bear:     { step: 0.065, ox: -1.04, oy: -1.06, oz: -1.42, nx: 34, ny: 38, nz: 45 },
     capybara: { step: 0.066, ox: -1.02, oy: -1.06, oz: -1.46, nx: 33, ny: 36, nz: 48 }
-  }[species];
+  }[species] || {step:.067,ox:-1.18,oy:-1.07,oz:-1.66,nx:37,ny:38,nz:51};
 
   const { step, ox, oy, oz, nx, ny, nz } = gridCfg;
   const plane = nx * ny;

@@ -5,12 +5,12 @@ from playwright.sync_api import sync_playwright
 
 engine=sys.argv[1]
 species=os.getenv('PIG_GUEST','pig')
-guests=['pig','rabbit','bear','capybara']
+guests=['pig','rabbit','bear','capybara','dumpling','ginger','panda','lamb']
 assert species in guests
 compat='--compat' in sys.argv
 dpr=int(os.getenv('PIG_DPR','2'))
 width,height=map(int,os.getenv('PIG_VIEW','360x640').split('x'))
-out=Path('test-results/2.0')/(engine+'-'+species+('-compat' if compat else ''))
+out=Path('test-results/v3')/(engine+'-'+species+('-compat' if compat else ''))
 out.mkdir(parents=True,exist_ok=True)
 class Quiet(http.server.SimpleHTTPRequestHandler):
  def log_message(self,*args):pass
@@ -71,11 +71,15 @@ with sync_playwright() as pw:
   print(species,'hint',hints,score(),flush=True)
  page.locator('#win').wait_for(timeout=10000);assert score()==100
  obs=page.evaluate('observed');assert min(obs['hints'])>=65 and min(obs['hints'])<85 and obs['finish'],obs
- snap('complete');next_guest=species in ('rabbit','capybara')
+ snap('complete')
+ page.mouse.click(*aim(.12,.06));pause(200);assert page.locator('#mood').inner_text() and score()==100
+ heading=page.locator('#turn-bar').get_attribute('aria-valuenow');turn(.3,.08);assert page.locator('#turn-bar').get_attribute('aria-valuenow')!=heading
+ hold(0,.03,570);assert score()==100 and page.locator('#cursor').is_hidden()
+ next_guest=species in ('rabbit','capybara')
  page.locator('#next-guest' if next_guest else '#again').click()
  page.wait_for_function("document.querySelector('.track').getAttribute('aria-valuenow')==='0' && document.querySelector('#win').hidden")
  now=page.locator('[data-animal][aria-pressed=true]').get_attribute('data-animal')
- assert now==(guests[(guests.index(species)+1)%4] if next_guest else species) and not errors
+ assert now==(guests[(guests.index(species)+1)%len(guests)] if next_guest else species) and not errors
  renderer=page.locator('#view').evaluate("c=>c.getContext('webgl2')?'WebGL 2':'Canvas 2D'")
  result=dict(engine=engine,renderer=renderer,version=browser.version,species=species,compat=compat,dpr=dpr,viewport=[width,height],air=0,foam=foam_score,rinsed=rinse_score,stationary=[sat,stationary],front=front,firstHint=min(obs['hints']),autoFinish=obs['finish'],complete=100,nextGuest=now,reset=0,pageErrors=errors)
  (out/'play.json').write_text(json.dumps(result,indent=2));print(result,flush=True)

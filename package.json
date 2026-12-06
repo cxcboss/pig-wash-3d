@@ -1,9 +1,9 @@
 {
   "name": "pig-wash-3d",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
-  "description": "An original, touch-first Three.js bath for four adorable bath guests.",
+  "description": "An original, touch-first Three.js bath with eight guests and twenty bath challenges.",
   "scripts": {
     "bake:meshes": "node scripts/bake-meshes.mjs",
     "bake:assets": "node scripts/bake-assets.mjs",

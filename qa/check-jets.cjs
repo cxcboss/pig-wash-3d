@@ -10,6 +10,6 @@ const {mkdirSync,writeFileSync,existsSync}=require('node:fs');
   await page.goto("http://bath.test/");await page.addScriptTag({content:js});
   const report=await page.evaluate(()=>window.checkJetGeometry());
   if(report.penetrations||report.profiles.some(x=>x.body===0||x.pool===0))throw Error(JSON.stringify(report));
-  mkdirSync('test-results/2.0',{recursive:true});writeFileSync('test-results/2.0/jet-collisions.json',JSON.stringify(report,null,2));console.log(report);
+  mkdirSync('test-results/v3',{recursive:true});writeFileSync('test-results/v3/jet-collisions.json',JSON.stringify(report,null,2));console.log(report);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

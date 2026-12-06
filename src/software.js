@@ -21,6 +21,7 @@ export class SoftwareBath {
     this.ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
     if (!this.ctx) throw new Error('2D canvas unavailable');
     this.buffers = new WeakMap();
+    this.skinNoise = new WeakMap();
     this.textures = new Map();
     this.combined = new T.Matrix4();
     this.viewProjection = new T.Matrix4();
@@ -35,7 +36,7 @@ export class SoftwareBath {
 
   setSize(w, h) {
     this.aspect = w / h;
-    const scale = Math.min(devicePixelRatio, 1.45, 680 / Math.max(w, h));
+    const scale = Math.min(devicePixelRatio, 1.3, 600 / Math.max(w, h));
     this.width = this.canvas.width = Math.max(1, Math.round(w * scale));
     this.height = this.canvas.height = Math.max(1, Math.round(h * scale));
     this.frame = this.ctx.createImageData(this.width, this.height);
@@ -76,7 +77,9 @@ export class SoftwareBath {
       this.mudLight.set(this.pig.config.mudLight);
       this.mudDark.set(this.pig.config.mudDark);
     }
+    let films;
     scene.traverseVisible(o => {
+      if(o.userData.film){films=o;return}
       if (!o.isMesh) return;
       if (!o.isInstancedMesh) { this.mesh(o, o.matrixWorld, o.material.color); return; }
       for (let i = 0; i < o.count; i++) {
@@ -89,6 +92,13 @@ export class SoftwareBath {
       }
     });
     this.ctx.putImageData(this.frame, 0, 0);
+    if(films){const center=new T.Vector3();for(let i=0;i<films.count;i++){
+      films.getMatrixAt(i,this.instance);center.setFromMatrixPosition(this.instance).project(camera);
+      const x=(center.x+1)*this.width/2,y=(1-center.y)*this.height/2;
+      if(x<0||y<0||x>=this.width||y>=this.height||center.z>this.depth[(y|0)*this.width+(x|0)]+.001)continue;
+      const radius=this.height*camera.zoom/(camera.top-camera.bottom)*Math.hypot(...this.instance.elements.slice(0,3));
+      if(radius>0.5)this.ctx.drawImage(films.userData.film,x-radius,y-radius,2*radius,2*radius);
+    }}
   }
 
   mesh(o, world, tint) {
@@ -101,6 +111,8 @@ export class SoftwareBath {
     const scanPulse = this.pig?.scanPulse?.value || 0;
     const scanTime = this.pig?.scanTime?.value || 0;
     const ml = this.mudLight, md = this.mudDark;
+    let noise=this.skinNoise.get(g);
+    if(dirt && !noise){noise=new Float32Array(p.count);for(let i=0;i<p.count;i++)noise[i]=Math.sin(p.getX(i)*18+3*Math.sin(p.getZ(i)*8.5)+p.getY(i)*9);this.skinNoise.set(g,noise)}
 
     for (let i = 0; i < p.count; i++) {
       let x = p.getX(i), y = p.getY(i), z = p.getZ(i), nx = n ? n.getX(i) : 0, ny = n ? n.getY(i) : 1, nz = n ? n.getZ(i) : 0;
@@ -118,7 +130,7 @@ export class SoftwareBath {
         }
         const edge = clamp((d - 0.032) / 0.168, 0, 1);
         const mix = edge * edge * (3 - 2 * edge);
-        const tone = clamp(d * 0.80 + 0.10 + 0.10 * Math.sin(x * 18 + 3 * Math.sin(z * 8.5) + y * 9), 0, 1);
+        const tone = clamp(d * 0.80 + 0.10 + 0.10 * noise[i], 0, 1);
         const mr = ml.r + (md.r - ml.r) * tone;
         const mg = ml.g + (md.g - ml.g) * tone;
         const mb = ml.b + (md.b - ml.b) * tone;

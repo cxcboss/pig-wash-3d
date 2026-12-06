@@ -4,6 +4,7 @@
 // - 5 部位洗净播报 + 五声音阶叮 + 金色闪星；65%+ PowerWash 金光找残泥持续锁定；95.5% 自动收尾冲净至 100%
 // - 轻点拍拍、长按或拖动冲水 + 相机空间四元数轨迹球（划空白背景转身 + 底部单拇指滑条 + 倾斜自动回正）+ 零阴影每帧重绘
 import * as T from 'three';
+import {challengeBook} from './challenge.js';
 import { makePig, dirtAt, GUESTS, GUEST_MAP, PART_NAMES } from './pig.js';
 import { preloadOtherMeshes, preloadImages } from './mesh-loader.js';
 import { victoryTowel } from './garden.js';
@@ -74,6 +75,30 @@ rim.position.set(3, 3, -2.2);
 scene.add(rim);
 
 const room = renderer.isWebGLRenderer ? bath(scene) : null;
+// On software GPUs draw the original baked courtyard once behind the live 3D mesh,
+ // wet stone, contact shadow and particles. All scene colliders remain available.
+let lightGarden=false, backdropReady=false, plateAspect='', plateTexture=null;
+const plateCache=new Map();
+function useLightGarden() {
+  if(lightGarden || !room)return;
+  lightGarden=true;
+}
+function updateBackdrop(){
+  if(!lightGarden)return;
+  const aspect=rect.width/rect.height;
+  const key=aspect<.8?'near':aspect<1.36?'middle':'wide';
+  const [pw,ph]=key==='near'?[5,9]:key==='middle'?[7,7]:[15,6];
+  if(plateAspect!==key){
+    plateAspect=key;
+    if(!plateCache.has(key)){const t=new T.TextureLoader().load('art/courtyard-'+key+'.webp');t.colorSpace=T.SRGBColorSpace;plateCache.set(key,t)}
+    plateTexture=plateCache.get(key);
+  }
+  if(!plateTexture.image?.width)return;
+  if(!backdropReady){room.useBackdrop();renderer.shadowMap.enabled=false;backdropReady=true}
+  scene.background=plateTexture;
+  const w=(cam.right-cam.left)/(pw*zoom),h=(cam.top-cam.bottom)/(ph*zoom);
+  plateTexture.repeat.set(w,h);plateTexture.offset.set((1-w)/2,(1-h)/2);
+}
 const collisionRoom = room || bath(new T.Scene());
 const fx = createSpray(scene, collisionRoom, !!room);
 const sound = soundscape();
@@ -129,7 +154,7 @@ function showLesson() {
   lesson.hidden = false;
   lessonTimer = setTimeout(() => {
     lesson.classList.add('swipe');
-    lesson.querySelector('span').textContent = '试试高压水柱 & 泡泡浴联动超解压！';
+    lesson.querySelector('span').textContent = '先搓泡，再冲水';
   }, 2400);
   lessonEnd = setTimeout(dismissLesson, 5000);
 }
@@ -171,6 +196,12 @@ window.addEventListener('resize', size);
 size();
 
 // 空间表面索引（用于冲刷邻域与细缝渗流）
+const challenge=challengeBook({
+  async start(l){abandon();if(pig&&species===l.guest)reset();else await activateAnimal(l.guest);$('guests').disabled=true;},
+  free(){abandon();$('guests').disabled=false;reset()},
+  onFail(){abandon();$('dock').hidden=true;$('target-ring').hidden=true;$('seek').hidden=true;nextHint=null},
+  onMenu(){dismissLesson();abandon();$('choices').hidden=true;$('guests').setAttribute('aria-expanded','false')}
+});
 const supports = [];
 const candidateIndices = [], seepSeeds = [], seepQueue = [], seepTouched = [];
 const washRadius = 0.50, surfaceCells = new Map();
@@ -287,6 +318,7 @@ async function activateAnimal(type, showToast = false) {
   if (pig && type === species) return;
 
   switching = true;
+  $('order-badge').disabled=true;
   try {
     abandon();
     let entry = animals.get(type);
@@ -299,6 +331,12 @@ async function activateAnimal(type, showToast = false) {
     species = type;
     ({ pig, towel } = entry);
     ({ g, p, n, skin, weights, dirt, wetness, lather, group } = pig);
+    animals.delete(type);animals.set(type,entry);
+    if(animals.size>3){
+      const oldest=animals.keys().next().value,old=animals.get(oldest);animals.delete(oldest);
+      const kept=new Set();for(const a of animals.values())a.pig.group.traverse(o=>{kept.add(o.geometry);for(const mat of [].concat(o.material||[]))kept.add(mat)});
+      old.pig.group.traverse(o=>{for(const item of [o.geometry].concat(o.material||[]))if(item&&!kept.has(item)){item.dispose();kept.add(item)}});
+    }
     scene.add(group);
     if (!room) renderer.pig = pig;
     fx.setGuestColors(pig.config.mudSplash, pig.config.mudPuddle);
@@ -310,15 +348,16 @@ async function activateAnimal(type, showToast = false) {
     if (showToast) notice(`${pig.config.name}来泡澡啦 · ${pig.config.mudName}`);
 
     // 启动后台空闲预加载其余 3 位客人
-    preloadOtherMeshes(ALL_SPECIES, species);
+    if(animals.size===1)preloadOtherMeshes(ALL_SPECIES.slice(0,2), species);
   } finally {
-    switching = false;
+    switching = false;$('order-badge').disabled=false;
   }
 }
 
 /** 重置当前客人的污渍、泡沫、5 部位计数与操控状态 */
 function reset() {
   if (!pig) return;
+  fx.clearFoam();stage.classList.remove("clean");
   reactAge = patAge = 3;
   dirtyUntil = 0;
   nextReact = 0;
@@ -349,7 +388,9 @@ function reset() {
   cleanedParts = 0;
 
   for (let i = 0; i < p.count; i++) {
-    const d = dirtAt(p.getX(i), p.getY(i), p.getZ(i), seed, species);
+    const l=challenge.level;
+    const base=dirtAt(p.getX(i),p.getY(i),p.getZ(i),l?l.id*.71:seed,species);
+    const d=l?(!l.parts || l.parts.includes(pig.partIds[i]) ? Math.max(0,base-(1-l.density)*.42)*l.density : 0):base;
     dirt[i] = d;
     const mass = weights[i] * d;
     total += mass;
@@ -394,6 +435,7 @@ function paintScore(overridePct = null) {
 /** 触发 95.5% 自动收尾演出：0.48s 丝滑扫净剩余零星残泥并升满 100% */
 function startAutoFinish() {
   if (won || autoFinishing) return;
+  challenge.freeze();
   autoFinishing = true;
   autoFinishAge = 0;
   nextHint = null;
@@ -427,7 +469,8 @@ function finish() {
   sound.win();
   notice(`🎉 ${pig.config.name}香喷喷出浴啦！`, true, 3.2);
   $('win').hidden = false;
-  $('dock').hidden = true;
+  stage.classList.add('clean');$('dock').hidden=false;
+  if(challenge.level){notice(challenge.award(),true,4);$('next-label').textContent=challenge.level.id===20?'汤印册':'下一关';}
   $('seek').hidden = true;
   $('recenter').hidden = true;
   dismissLesson();
@@ -436,6 +479,7 @@ function finish() {
 
 function setTool(tool, silent = false) {
   if (!['shower', 'jet', 'foam'].includes(tool)) return;
+  if(!quiet)challenge.step(performance.now(),tool);
   activeTool = tool;
   for (const btn of document.querySelectorAll('.tools .tool')) {
     btn.setAttribute('aria-pressed', String(btn.dataset.tool === tool));
@@ -446,6 +490,7 @@ function setTool(tool, silent = false) {
 }
 
 function stop() {
+  challenge.step(performance.now(),null);
   aiming = false;
   hit = null;
   quiet = true;
@@ -513,7 +558,7 @@ function react(part, tap) {
         : species === 'rabbit' ? '软糯地弹跳了一下'
           : species === 'capybara' ? '佛系地稳稳晃了晃'
             : species === 'bear' ? '慢悠悠地摇了摇' : '开心地晃了晃';
-  $('mood').textContent = name + words;
+  $('mood').textContent = name + (tap&&species==='lamb'?'踮起小蹄，弹了两下':tap&&species==='panda'?'晃着环尾歪过头':tap&&species==='ginger'?'蹦起来嗅了嗅':tap&&species==='dumpling'?'鼓起脸颊晃了晃':words);
 }
 
 /** 姿态更新：四元数轨迹球插值 + 自适应地面高度 + 自适应接触软阴影 + 倾斜自动弹出回正按钮 */
@@ -525,6 +570,8 @@ function pose(dt) {
   zoom += (goalZoom - zoom) * k;
   cam.zoom = zoom;
   cam.updateProjectionMatrix();
+  const zoomText=Math.round(zoom*100)+'%';
+  if(canvas.getAttribute('aria-description')!==zoomText)canvas.setAttribute('aria-description',zoomText);
 
   reactAge += dt;
   patAge += dt;
@@ -535,9 +582,9 @@ function pose(dt) {
 
   // 将反应抖动以局部四元数右乘到轨迹球姿态上，无论动物怎么翻转反应都自然贴身
   reactEuler.set(
-    wave * (face ? 0.12 : 0.036),
+    wave * (face ? 0.19 : 0.065),
     sway * (face ? 0.12 : reactKey === 'tail' ? 0.18 : 0.032),
-    sway * (ear ? 0.11 : 0.052),
+    sway * (ear ? 0.17 : species==='panda'?.13:.075),
     'XYZ'
   );
   reactQuat.setFromEuler(reactEuler);
@@ -545,11 +592,13 @@ function pose(dt) {
 
   pig.earFlex.value = sway * (species === 'rabbit' ? 0.20 : species === 'bear' ? 0.065 : species === 'capybara' ? 0.045 : 0.10);
 
+  const bounceScale=patAge<.85?clamp(wave*.11,-.13,.13):0;
+  group.scale.set(1-bounceScale*.43,1+bounceScale,1-bounceScale*.43);
   // 计算旋转后的最低脚底高度与实时 XZ 投影包围盒（用于完美贴地与自适应接触软阴影）
   let floor = 1, minX = 1, maxX = -1, minZ = 1, maxZ = -1;
   const qFinal = group.quaternion;
   for (let i = 0; i < supports.length; i++) {
-    pointTemp.copy(supports[i]).applyQuaternion(qFinal);
+    pointTemp.copy(supports[i]).multiply(group.scale).applyQuaternion(qFinal);
     if (pointTemp.y < floor) floor = pointTemp.y;
     if (pointTemp.x < minX) minX = pointTemp.x;
     if (pointTemp.x > maxX) maxX = pointTemp.x;
@@ -570,7 +619,9 @@ function pose(dt) {
   }
 
   const bounce = won ? Math.max(0, Math.sin((time - celebration) * 10)) * Math.max(0, 1 - (time - celebration) * 0.65) * 0.22 : 0;
-  const hop = species === 'rabbit' ? Math.max(0, wave) * 0.16 : species === 'pig' && reactKey === 'flank' ? Math.max(0, wave) * 0.04 : 0;
+  const oldHop = species === 'rabbit' ? Math.max(0, wave) * 0.16 : species === 'pig' && reactKey === 'flank' ? Math.max(0, wave) * 0.04 : 0;
+  const spring=({rabbit:.26,ginger:.24,lamb:.23,panda:.13,dumpling:.09,bear:.07,capybara:.035,pig:.14})[species];
+  const hop=oldHop+Math.max(0,wave)*spring*(patAge<.8?1:.27);
   pig.sniff.value = wave * (face ? (species === 'rabbit' ? 0.032 : 0.048) : 0.009);
 
   group.position.set(0, 0.17 - floor + bounce + hop, 0);
@@ -580,7 +631,7 @@ function pose(dt) {
   // 眨眼与满足眯眼（水豚君本身半眯，眯眼更治愈）
   const blink = Math.pow(Math.max(0, Math.cos(time * 1.35 + 1.7)), 110);
   const squint = Math.min(0.90, (hit && aiming ? 0.28 : 0) + (won ? 0.25 : 0) + (reactAge < 0.34 ? (face ? 0.65 : 0.36) : 0));
-  for (const e of pig.eyes) e.scale.y = 1 - 0.86 * blink - squint * (1 - blink);
+  for (const e of pig.eyes) e.scale.y = Math.max(.13,1 - 0.86 * blink - squint * (1 - blink) + (patAge<.18&&reactVariant===1?.48:0));
 
   // 更新自适应柔软接触阴影（无需每帧重绘昂贵 ShadowMap）
   collisionRoom.tick(time);
@@ -774,7 +825,7 @@ function scrub(dt) {
       touchedWet = true;
       // 极轻柔地擦掉少量表层浮灰（~0.28x），主要爽感留给随后冲水 2.15x 满屏爆泡！
       if (dirt[i] > 0) {
-        const soften = Math.min(dirt[i], dt * 1.4 * k);
+        const soften = challenge.level?0:Math.min(dirt[i], dt * 1.4 * k);
         dirt[i] -= soften;
         const mass = soften * weights[i];
         loss += mass;
@@ -812,6 +863,8 @@ function scrub(dt) {
   if (addedFoam || poppedFoam > 0) g.attributes.lather.needsUpdate = true;
 
   // 搓泡后再冲：满屏泡泡爆裂 + 清脆爆泡音 + 微震动 + 爽感提示！
+  if(poppedFoam>.0001)challenge.mark('foam');
+  if(isJet && (loss>.0001 || (touchedWet && remaining/total<=.045)))challenge.mark('jet');
   if (poppedFoam > 0.015) {
     const burstCount = Math.min(26, Math.max(8, Math.round(poppedFoam * 95)));
     fx.burstBubbles(hit.point || hit.end, burstCount, isJet ? 1.35 : 1.05);
@@ -826,7 +879,7 @@ function scrub(dt) {
   sound.modulate('body', aimSpeed, activeTool, poppedFoam > 0.006);
   if (isJet) sound.haptic(9, 85);
 
-  if (loss <= 0) return;
+  if (loss <= 0) {if(challenge.level&&challenge.ready&&remaining/total<=.045)startAutoFinish();return;}
 
   dirtyUntil = time + 0.18;
   remaining = Math.max(0, remaining - loss);
@@ -845,12 +898,18 @@ function scrub(dt) {
   paintScore();
 
   // 95.5% 自动收尾冲净至 100%，彻底消灭 99% 卡关！
-  if (remaining / total <= 0.045) startAutoFinish();
+  if (remaining / total <= 0.045 && (!challenge.level || challenge.ready)) startAutoFinish();
 }
 
 /** 65%+ PowerWash 式“找残泥”：全模型金光脉冲高亮 + 四元数平滑转向残泥 + 目标圈持续锁定 */
 function hint() {
   if (won || autoFinishing || !pig) return;
+  if(challenge.level && !challenge.ready && remaining/total<=.045){
+    const foamTask=challenge.level.task==='foam';
+    setTool(foamTask?'foam':'jet');
+    notice(foamTask?'搓一团泡，再用水冲开':'用高压在身上冲一下',true,3);
+    return;
+  }
   sound.init();
   sound.scan();
   // 全模型金光脉冲扫描高亮持续 2.8 秒
@@ -967,7 +1026,7 @@ function aimOnBody(e) {
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
 function press(e) {
-  if (won || autoFinishing || !pig || touches.has(e.pointerId) || touches.size + Number(!!turnBarDrag) >= 2) return;
+  if (challenge.failed || autoFinishing || !pig || touches.has(e.pointerId) || touches.size + Number(!!turnBarDrag) >= 2) return;
   dismissLesson();
   $('choices').hidden = true;
   $('guests').setAttribute('aria-expanded', 'false');
@@ -979,6 +1038,7 @@ function press(e) {
   const finger = {x:e.clientX, y:e.clientY, startX:e.clientX, startY:e.clientY, captured:canvas.hasPointerCapture?.(e.pointerId) === true, eventAt:e.timeStamp, held:false, moved:false, multi:!!first || !!turnBarDrag};
   touches.set(e.pointerId, finger);
   armHold(e.pointerId, finger);
+  if(won){if(first){first.multi=true;lock=true;turnOwner=null;gesture=pair()}else{turnOwner=e.pointerId;finger.pet=!wantsTurn}return}
   if (first) {
     first.multi = true;
     if (touchOwner !== null && (!quiet || toolReady(first))) {
@@ -1007,7 +1067,7 @@ canvas.addEventListener('pointerdown', press);
 
 canvas.addEventListener('pointermove', e => {
   const f = touches.get(e.pointerId);
-  if (!f || won || autoFinishing) return;
+  if (!f || challenge.failed || autoFinishing) return;
   e.preventDefault();
   const dx = e.clientX - f.x, dy = e.clientY - f.y;
   f.x = e.clientX;
@@ -1044,9 +1104,9 @@ function release(e) {
   const wasTurnOwner = turnOwner === e.pointerId;
 
   // Only a tap that never started the tool can pat the animal.
-  if (wasTouchOwner && e.type === 'pointerup' && !f.multi && !f.moved && quiet && e.timeStamp - f.eventAt < HOLD_MS && !won && !autoFinishing) {
+  if ((wasTouchOwner || (won&&f.pet)) && e.type === 'pointerup' && !f.multi && !f.moved && quiet && e.timeStamp - f.eventAt < HOLD_MS && !autoFinishing) {
     const r = canvas.getBoundingClientRect();
-    const h = pickAt(e.clientX - r.left, e.clientY - r.top) || pickAt(x, y);
+    const h = pickAt(e.clientX - r.left,e.clientY-r.top) || (!won&&pickAt(x,y));
     if (h) {
       local.copy(h.point);
       skin.worldToLocal(local);
@@ -1096,6 +1156,7 @@ function abandon() {
 }
 window.addEventListener('blur', abandon);
 window.addEventListener('pagehide', abandon);
+document.addEventListener('freeze',abandon);
 for (const name of ['pointerup', 'pointercancel']) window.addEventListener(name, release);
 document.addEventListener('visibilitychange', () => { if (document.hidden) abandon(); });
 
@@ -1110,13 +1171,13 @@ const turnKnob = $('turn-knob');
 let turnBarDrag = null;
 
 turnBar.addEventListener('keydown', e => {
-  if (won || autoFinishing || !['ArrowRight', 'ArrowLeft', 'Home'].includes(e.key)) return;
+  if (challenge.failed || autoFinishing || !['ArrowRight', 'ArrowLeft', 'Home'].includes(e.key)) return;
   e.preventDefault();
   if (e.key === 'Home') recenterPose();
   else rotateTrackball((e.key === 'ArrowRight' ? 1 : -1) * Math.min(rect.width, rect.height) * 0.06, 0);
 });
 turnBar.addEventListener('pointerdown', e => {
-  if (won || autoFinishing || turnBarDrag || touches.size >= 2 || turnOwner !== null) return;
+  if (challenge.failed || autoFinishing || turnBarDrag || touches.size >= 2 || turnOwner !== null) return;
   if (touchOwner !== null) touches.get(touchOwner).multi = true;
   e.preventDefault();
   dismissLesson();
@@ -1164,9 +1225,9 @@ for (const btn of document.querySelectorAll('.tools .tool')) {
 }
 $('seek').onclick = hint;
 $('recenter').onclick = recenterPose;
-$('again').onclick = () => { sound.init(); reset(); };
+$('again').onclick = () => { sound.init(); if(challenge.level)challenge.retry();else reset(); };
 $('next-guest').onclick = () => {
-  sound.init();
+  sound.init();if(challenge.level){challenge.next();return}
   const nextId = ALL_SPECIES[(ALL_SPECIES.indexOf(species) + 1) % ALL_SPECIES.length];
   activateAnimal(nextId, true);
 };
@@ -1176,7 +1237,7 @@ $('audio').onclick = () => {
   $('audio').setAttribute('aria-label', on ? '关闭声音' : '开启声音');
 };
 $('guests').onclick = () => {
-  abandon();
+  challenge.menu(false);abandon();
   dismissLesson();
   sound.init();
   const open = $('choices').hidden;
@@ -1196,11 +1257,13 @@ function tick(now) {
   if (rect.width !== canvas.clientWidth || rect.height !== canvas.clientHeight) size();
   const frameMs = now - lastFrame;
   if (renderer.isWebGLRenderer && !document.hidden) {
-    slowFrames = aiming && frameMs > 65 ? slowFrames + 1 : 0;
+    slowFrames = frameMs > 65 ? slowFrames + 1 : 0;
     fastFrames = frameMs < 24 ? fastFrames + 1 : 0;
     const ratio = renderer.getPixelRatio();
-    if (slowFrames >= 6 && ratio > Math.min(1, maxDpr)) {
-      renderer.setPixelRatio(Math.max(Math.min(1, maxDpr), ratio - 0.35));
+    if(slowFrames>=6)useLightGarden();
+    const floorRatio=backdropReady && frameMs>100 ? .8 : Math.min(1,maxDpr);
+    if (slowFrames >= 6 && ratio > floorRatio) {
+      renderer.setPixelRatio(Math.max(floorRatio, ratio - 0.35));
       slowFrames = 0;
     } else if (fastFrames >= 180 && ratio < maxDpr) {
       renderer.setPixelRatio(Math.min(maxDpr, ratio + 0.20));
@@ -1244,7 +1307,9 @@ function tick(now) {
     if (finger.captured && !canvas.hasPointerCapture(pointerId)) release({pointerId, type:'lostpointercapture'});
   }
   const ownerFinger = touchOwner !== null ? touches.get(touchOwner) : null;
-  const spraying = aiming && !lock && !won && !autoFinishing && toolReady(ownerFinger);
+  const wantsSpray=aiming && !lock && !won && !autoFinishing && !challenge.failed && toolReady(ownerFinger);
+  challenge.step(performance.now(),wantsSpray?activeTool:null);
+  const spraying=wantsSpray&&!challenge.failed;
   if (spraying) {
     if (quiet) {
       sound.water(true, activeTool);
@@ -1306,6 +1371,7 @@ function tick(now) {
   if (time > tipUntil && $('notice').textContent) $('notice').textContent = '';
 
   fx.frame(dt, time, spraying, time < dirtyUntil, activeTool);
+  updateBackdrop();
   renderer.render(scene, cam);
 }
 

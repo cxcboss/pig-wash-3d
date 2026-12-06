@@ -5,7 +5,7 @@ from urllib.parse import urljoin,urlsplit
 from concurrent.futures import ThreadPoolExecutor
 from playwright.sync_api import sync_playwright
 site,revision=sys.argv[1:]
-out=Path('test-results/2.0/public');out.mkdir(parents=True,exist_ok=True)
+out=Path('test-results/v3/public');out.mkdir(parents=True,exist_ok=True)
 def fetch(url):
  return subprocess.check_output(['curl','--fail','--silent','--show-error','--location','--max-time','25','--retry','2',url])
 paths=['index.html','style.css','mark.svg','game.js']+[str(f) for folder in ['art','meshes'] for f in sorted(Path(folder).iterdir()) if f.is_file()]
@@ -27,10 +27,10 @@ with sync_playwright() as pw:
    route.fulfill(status=200,content_type=('text/html' if pathname.endswith('/') else mimetypes.guess_type(pathname)[0]) or 'application/octet-stream',body=fetch(target))
   page.route('**/*',transport)
  status=page.goto(url,timeout=180000).status
- assert status==200 and '2.0' in page.title()
+ assert status==200 and '温泉汤印' in page.title()
  page.wait_for_function("!!document.querySelector('canvas').getContext('webgl2') && document.querySelector('#lesson').hidden")
  guests={}
- for animal in ['pig','capybara','rabbit','bear']:
+ for animal in ['pig','capybara','rabbit','bear','dumpling','ginger','panda','lamb']:
   if animal!='pig':
    page.locator('#guests').click();page.locator('[data-animal='+animal+']').click()
    page.wait_for_function("v=>document.querySelector('[data-animal][aria-pressed=true]').dataset.animal===v",arg=animal)
@@ -38,6 +38,8 @@ with sync_playwright() as pw:
   page.mouse.move(170,356);page.mouse.down();page.wait_for_function("Number(document.querySelector('.track').getAttribute('aria-valuenow'))>0")
   if animal=='capybara':page.screenshot(path=str(out/'public.jpg'),quality=82,scale='css')
   page.mouse.up();guests[animal]=int(page.locator('.track').get_attribute('aria-valuenow'))
+ page.locator('#order-badge').click();assert page.locator('#order-map button').count()==20
+ page.locator('[data-level="1"]').click();page.locator('#order-hud').wait_for()
  assert not errors
  report=dict(url=url,commit=revision,webgl2=True,status=status,resources=verified,guests=guests,errors=errors)
  (out/'public.json').write_text(json.dumps(report,indent=2));print(len(verified),guests)

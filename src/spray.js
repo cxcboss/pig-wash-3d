@@ -162,18 +162,19 @@ export function createSpray(scene, bath, webgl) {
     200
   );
   // 3D 浮空珠光彩色泡泡（泡泡浴 + 搓泡后冲水满屏爆裂！）
-  const bubblesMesh = instances(
-    new T.SphereGeometry(1, 12, 10),
-    new T.MeshStandardMaterial({
-      color: '#ffffff',
-      roughness: 0.08,
-      metalness: 0.12,
-      transparent: true,
-      opacity: 0.72,
-      depthWrite: false
-    }),
-    150
-  );
+  const film=document.createElement('canvas');film.width=film.height=96;
+  const brush=film.getContext('2d'), glow=brush.createRadialGradient(47,45,3,48,48,46);
+  for(const [at,color] of [[0,'rgba(245,255,255,.05)'],[.60,'rgba(196,235,244,.09)'],[.84,'rgba(147,239,237,.30)'],[.95,'rgba(236,194,252,.75)'],[1,'rgba(236,250,255,.1)']])glow.addColorStop(at,color);
+  brush.fillStyle=glow;brush.beginPath();brush.arc(48,48,46,0,Math.PI*2);brush.fill();
+  for(const [radius,from,to,color,width] of [[41,3.4,4.5,'#fff8ef',3.8],[42,.45,1.4,'#ffd7be',2.8],[39,1.32,2.4,'#9ef7ff',2.8],[41,4.7,5.5,'#fbd4ff',1.8]]){
+    brush.strokeStyle=color;brush.lineWidth=width;brush.lineCap='round';brush.beginPath();brush.arc(48,48,radius,from,to);brush.stroke()
+  }
+  brush.fillStyle='white';brush.beginPath();brush.ellipse(30,25,7,3.6,-.65,0,Math.PI*2);brush.fill();
+  const bubbleTexture=new T.CanvasTexture(film);bubbleTexture.colorSpace=T.SRGBColorSpace;
+  const bubbleLimit=64,bubbleFacing=new T.Quaternion(),downLocal=vec(),nearest={point:vec()},nextAnchor=vec();
+  const bubblesMesh=instances(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({map:bubbleTexture,transparent:true,depthWrite:false,toneMapped:false}),bubbleLimit);
+  bubblesMesh.userData.film=film;
+  let bubbleSkin=null,lastCling=-1;
   // 部位洗净与胜利的 3D 金色闪星
   const starsMesh = instances(
     createStarGeometry(),
@@ -304,6 +305,7 @@ export function createSpray(scene, bath, webgl) {
    */
   function aimAt(viewRay, skin, cameraRight, cameraUp, cameraForward, t, tool = 'shower', dt = 0.016) {
     activeTool = tool;
+    bubbleSkin=skin;bubbleFacing.setFromUnitVectors(new T.Vector3(0,0,1),temp.copy(cameraForward).negate());
     aPos.copy(viewRay.origin).addScaledVector(viewRay.direction, 12.5);
     const hitKind = surfacePoint(aPos, viewRay.direction, 10.5, skin, true);
     aim.copy(temp);
@@ -414,7 +416,7 @@ export function createSpray(scene, bath, webgl) {
   /** 生成 3D 立体虹彩浮空泡泡 */
   const BUBBLE_PALETTE = ['#fff7ff', '#d8fbff', '#ffe2f1', '#dcfef3', '#fff7dc'];
   function spawnBubble(origin, velocity, radius = 0.055, life = 1.65) {
-    stamp(bubbles, nextBubble++, 150, {
+    const b={
       p: origin.clone(),
       v: velocity.clone(),
       r: radius,
@@ -422,7 +424,8 @@ export function createSpray(scene, bath, webgl) {
       span: life,
       phase: Math.random() * Math.PI * 2,
       color: BUBBLE_PALETTE[Math.floor(Math.random() * BUBBLE_PALETTE.length)]
-    });
+    };
+    stamp(bubbles,nextBubble++,bubbleLimit,b);return b;
   }
 
   /** 搓泡后再冲触发的“满屏泡泡爆裂”效果 */
@@ -657,21 +660,35 @@ export function createSpray(scene, bath, webgl) {
 
     // 3D 立体虹彩浮空泡泡物理更新（轻盈浮力 + 左右摇曳 + 尾段微弹后破灭）
     count = 0;
+    if(on && tool==='foam' && bubbleSkin && primaryHit.kind==='body' && t-lastCling>.12){
+      lastCling=t;const shot=shots[Math.floor(Math.random()*9)];
+      if(shot.kind==='body'){const b=spawnBubble(shot.end,vec(),.045+Math.random()**2*.095,2.8+Math.random()*1.8);
+        b.anchor=bubbleSkin.worldToLocal(shot.end.clone().addScaledVector(shot.n,.015));b.slide=.2;}
+    }
     for (const b of bubbles) {
       if (b.life <= 0) continue;
       b.life -= dt;
+      if(b.anchor && bubbleSkin){
+        if(on && tool!=='foam' && primaryHit.kind==='body' && primaryHit.point.distanceToSquared(b.p)<.15){b.life=0;continue}
+        b.slide-=dt;
+        if(b.slide<=0){b.slide=.16;downLocal.set(0,-1,0).applyQuaternion(bubbleSkin.getWorldQuaternion(matrix.quaternion).invert());
+          nextAnchor.copy(b.anchor).addScaledVector(downLocal,.018);bubbleSkin.geometry.boundsTree.closestPointToPoint(nextAnchor,nearest);
+          b.anchor.copy(nearest.point)}
+        b.p.copy(b.anchor);bubbleSkin.localToWorld(b.p);
+      }else{
       b.v.multiplyScalar(Math.exp(-dt * 2.2));
       b.v.y += dt * 0.85;
       b.p.addScaledVector(b.v, dt);
       b.p.x += Math.sin(t * 4.2 + b.phase) * dt * 0.26;
       b.p.z += Math.cos(t * 3.6 + b.phase) * dt * 0.20;
+      }
       const u = 1 - Math.max(0, b.life) / b.span;
       const grow = Math.min(1, u * 6);
       const popScale = u > 0.88 ? 1 + (u - 0.88) * 2.6 : 1;
       const wobble = 1 + 0.09 * Math.sin(t * 8.5 + b.phase);
       const r = b.r * grow * popScale;
       matrix.position.copy(b.p);
-      matrix.quaternion.identity();
+      matrix.quaternion.copy(bubbleFacing);
       matrix.scale.set(r * wobble, r / wobble, r * wobble);
       matrix.updateMatrix();
       bubblesMesh.setMatrixAt(count, matrix.matrix);
@@ -753,6 +770,7 @@ export function createSpray(scene, bath, webgl) {
   }
 
   return {
+    clearFoam(){nextBubble=0;bubbles.length=0;bubblesMesh.count=0;bubbleSkin=null;},
     aimAt,
     frame,
     celebrate,

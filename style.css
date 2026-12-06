@@ -372,3 +372,18 @@ button img{
 }
 
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+#order-badge,#orders button,#order-loss button{font-weight:800;color:#624424}
+#order-badge{position:absolute;right:max(12px,env(safe-area-inset-right));top:72px;border:2px solid #9c7948;border-radius:12px 8px 13px 8px;padding:5px 9px;background:linear-gradient(#ffe5aa,#dcab62);box-shadow:0 3px #866340;font-size:13px;z-index:12}
+#orders,#order-loss{position:absolute;z-index:15;background:linear-gradient(125deg,#fff1c9,#efd19c);border:3px solid #b18c57;color:#654b38;border-radius:17px 9px 19px 11px;box-shadow:0 4px 0 #8e7354,0 8px 24px #39301b44}
+#orders{top:clamp(76px,16vh,130px);right:12px;width:min(270px,90vw);padding:12px 14px 14px}
+#orders header{display:flex;align-items:center;justify-content:space-between;font-size:18px}#orders-close{width:32px;height:30px;font-size:24px}#order-record{font-size:11px}
+#order-map{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin:10px 0}
+#order-map button{border-radius:50%;aspect-ratio:1;border:2px dashed #ba8f60;background:#f9e2ad;font:800 16px ui-rounded,sans-serif}#order-map button:disabled{opacity:.48}#order-map .current{background:#64b9ab;color:#fff6d8;border:2px solid #568e7b}#order-map .stamped{background:#deb082;border:2px solid #a9684a;color:#733c2d}
+#orders-free,#order-loss button{padding:5px 11px;border-radius:11px;background:#fff1cd;border:1px solid #ba915e}
+#order-hud{position:absolute;right:10px;top:110px;text-align:right;pointer-events:none;font-size:12px;font-weight:800;color:#514836;text-shadow:0 1px 2px #fffbe9,1px 0 #fff1cd;z-index:6}
+#order-hud span,#order-hud b{display:block}#order-hud time{font:800 20px ui-rounded,sans-serif}#order-hud span b{display:inline}#order-hud meter{width:47px;height:9px}
+#order-loss{bottom:20%;left:50%;transform:translateX(-50%);padding:12px;white-space:nowrap}#order-loss b{display:block;text-align:center;margin-bottom:9px}
+#choices{grid-template-columns:repeat(4,minmax(42px,1fr));max-width:calc(100vw - 24px)}#choices button span{white-space:nowrap;font-size:10px}
+#stage.clean #dock .tools{visibility:hidden;pointer-events:none}#stage.clean #turn-bar{pointer-events:auto}
+@media(max-height:450px){#orders{top:15px;width:240px}#order-hud{top:85px}#order-badge{top:46px}}
