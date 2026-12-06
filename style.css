@@ -383,7 +383,22 @@ button img{
 #orders-free,#order-loss button{padding:5px 11px;border-radius:11px;background:#fff1cd;border:1px solid #ba915e}
 #order-hud{position:absolute;right:10px;top:110px;text-align:right;pointer-events:none;font-size:12px;font-weight:800;color:#514836;text-shadow:0 1px 2px #fffbe9,1px 0 #fff1cd;z-index:6}
 #order-hud span,#order-hud b{display:block}#order-hud time{font:800 20px ui-rounded,sans-serif}#order-hud span b{display:inline}#order-hud meter{width:47px;height:9px}
-#order-loss{bottom:20%;left:50%;transform:translateX(-50%);padding:12px;white-space:nowrap}#order-loss b{display:block;text-align:center;margin-bottom:9px}
+#order-loss{bottom:20%;left:50%;transform:translateX(-50%);padding:12px;white-space:nowrap}#free-goal{position:absolute;right:12px;top:114px;text-align:right;color:#324a3d;font-size:13px;text-shadow:0 1px 3px #fff8dc;pointer-events:none}
+#free-goal b,#free-goal span{display:block}
+#hand-status{display:flex;align-items:center;gap:8px;background:#234d48ed;color:#fff7d7;border-radius:16px;padding:4px 5px 4px 11px;font-size:12px;font-weight:700}
+#put-down,#play-order{background:#ffe6ac;color:#553b23;border-radius:12px;font-weight:800}
+#put-down{min-height:32px;padding:3px 12px}
+#play-order{display:block;width:100%;padding:9px;margin-top:5px;border:2px solid #aa7944;box-shadow:0 2px #a07548}
+#win-title{position:absolute;bottom:100%;left:0;right:0;text-align:center;color:#fff5cf;text-shadow:0 2px 3px #345446;font-size:20px;white-space:nowrap;pointer-events:none}
+#next-guest span{border-radius:16px;background:#285e51;color:#fff4ce;padding:4px 2px;box-shadow:0 2px #18483c}
+#stage.clean #hand-status,#stage.clean #free-goal,#stage.clean #order-clock,#stage.clean #notice{display:none}
+@media(min-height:451px){#notice{top:calc(max(12px,env(safe-area-inset-top)) + 157px);max-width:calc(100vw - 18px);font-size:12px}}
+#stage.clean #win-title{bottom:calc(100% + 40px)}
+#stage.clean #turn-bar{transform:translateY(-22px)}
+#order-badge{min-height:36px}
+#order-hud{max-width:78vw;top:114px}
+@media(max-height:450px){#free-goal{top:90px}#orders{max-height:calc(100% - 24px);overflow-y:auto}#order-map{gap:3px}#hand-status{font-size:11px}}
+#order-loss b{display:block;text-align:center;margin-bottom:9px}
 #choices{grid-template-columns:repeat(4,minmax(42px,1fr));max-width:calc(100vw - 24px)}#choices button span{white-space:nowrap;font-size:10px}
 #stage.clean #dock .tools{visibility:hidden;pointer-events:none}#stage.clean #turn-bar{pointer-events:auto}
 @media(max-height:450px){#orders{top:15px;width:240px}#order-hud{top:85px}#order-badge{top:46px}}

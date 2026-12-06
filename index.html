@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#8acfc0">
   <title>猪猪冲冲澡 · 温泉汤印</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=d2e46512e0d4">
+  <link rel="stylesheet" href="style.css?v=406ccd580b14">
 </head>
 <body>
   <main id="stage" aria-label="猪猪冲冲澡">
@@ -28,7 +28,7 @@
       <div class="top-actions">
         <button id="guests" type="button" aria-label="换动物" aria-expanded="false" aria-controls="choices">
           <span class="paw" aria-hidden="true"></span>
-          <em id="guest-label">小猪</em>
+          <em id="guest-label">换动物</em>
         </button>
         <button id="audio" class="charm" type="button" aria-pressed="true" aria-label="关闭声音" title="声音">
           <img src="art/bell.png" alt="" decoding="sync">
@@ -61,8 +61,9 @@
       </div>
     </div>
 
-    <button id="order-badge" aria-controls="orders" aria-expanded="false">♨ 汤印</button>
-    <section id="orders" hidden aria-label="温泉挑战"><header><b>温泉汤印册</b><button id="orders-close" aria-label="合上汤印册">×</button></header><small id="order-record"></small><div id="order-map"></div><button id="orders-free">自由泡澡</button></section>
+    <button id="order-badge" aria-controls="orders" aria-expanded="false">闯关挑战 ›</button>
+    <div id="free-goal"><b>自由洗澡</b><span>把全身洗到 100%</span></div>
+    <section id="orders" hidden aria-label="温泉挑战"><header><b>选择关卡</b><button id="orders-close" aria-label="合上汤印册">×</button></header><small id="order-record"></small><button id="play-order" type="button"></button><div id="order-map"></div><button id="orders-free">自由泡澡</button></section>
     <aside id="order-hud" hidden><b id="order-name"></b><time id="order-clock"></time><span id="order-goal"></span><span id="supply-water" hidden>💧 <meter min="0" max="1"></meter> <b></b></span><span id="supply-foam" hidden>🫧 <meter min="0" max="1"></meter> <b></b></span></aside>
     <div id="order-loss" hidden><b id="loss-name"></b><button id="order-retry">再试一次</button><button id="loss-free">自由泡澡</button></div>
     <!-- 左侧快捷功能列（洁净度瓶下方）：65%+ 找残泥 & 倾斜自动回正 -->
@@ -93,10 +94,11 @@
       <div id="turn-bar" role="slider" aria-label="滑动转身" aria-valuemin="-180" aria-valuemax="180" aria-valuenow="0" tabindex="0">
         <span class="arrow left" aria-hidden="true">‹</span>
         <div class="rail-dots" aria-hidden="true"></div>
-        <div class="knob" id="turn-knob"><span>滑条转身</span></div>
+        <div class="knob" id="turn-knob"><span>左右滑动转身</span></div>
         <span class="arrow right" aria-hidden="true">›</span>
       </div>
 
+      <div id="hand-status"><span id="hand-text" role="status">花洒在手 · 按住冲水，松手停</span><button id="put-down" type="button">放下</button></div>
       <div class="tools" role="group" aria-label="浴场道具">
         <button class="tool" id="tool-shower" data-tool="shower" type="button" aria-pressed="true" aria-label="宽幅花洒">
           <i></i>
@@ -118,6 +120,7 @@
 
     <!-- 出浴结算区：再洗一次 + 下一位客人 -->
     <div id="win" hidden>
+      <strong id="win-title">洗干净啦！</strong>
       <button class="tool" id="again" type="button" aria-label="再洗一次">
         <i></i>
         <img src="art/replay.png" alt="" decoding="sync">
@@ -130,6 +133,6 @@
       </button>
     </div>
   </main>
-  <script type="module" src="game.js?v=614937c3c0c1b45a"></script>
+  <script type="module" src="game.js?v=9f88ee75114bd631"></script>
 </body>
 </html>

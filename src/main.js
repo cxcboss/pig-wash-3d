@@ -147,16 +147,7 @@ const lesson = $('lesson');
 let lessonTimer, lessonEnd;
 function dismissLesson() { clearTimeout(lessonTimer); clearTimeout(lessonEnd); lesson.hidden = true; }
 function showLesson() {
-  try {
-    if (localStorage.getItem('spring-gestures-v3')) return;
-    localStorage.setItem('spring-gestures-v3', 'seen');
-  } catch {}
-  lesson.hidden = false;
-  lessonTimer = setTimeout(() => {
-    lesson.classList.add('swipe');
-    lesson.querySelector('span').textContent = '先搓泡，再冲水';
-  }, 2400);
-  lessonEnd = setTimeout(dismissLesson, 5000);
+  lesson.hidden=true;
 }
 
 // 触控与射线复用变量
@@ -289,7 +280,7 @@ function notice(text, celebrate = false, duration = 2.4) {
 /** 更新底部结算区“下一位客人”文案 */
 function syncGuestUI() {
   const cfg = GUEST_MAP[species];
-  $('guest-label').textContent = cfg.name;
+  $('guest-label').textContent = challenge.level ? cfg.name : '换动物';
   for (const b of $('choices').querySelectorAll('button')) {
     b.setAttribute('aria-pressed', String(b.dataset.animal === species));
   }
@@ -357,6 +348,7 @@ async function activateAnimal(type, showToast = false) {
 /** 重置当前客人的污渍、泡沫、5 部位计数与操控状态 */
 function reset() {
   if (!pig) return;
+  syncGuestUI();
   fx.clearFoam();stage.classList.remove("clean");
   reactAge = patAge = 3;
   dirtyUntil = 0;
@@ -470,7 +462,14 @@ function finish() {
   notice(`🎉 ${pig.config.name}香喷喷出浴啦！`, true, 3.2);
   $('win').hidden = false;
   stage.classList.add('clean');$('dock').hidden=false;
-  if(challenge.level){notice(challenge.award(),true,4);$('next-label').textContent=challenge.level.id===20?'汤印册':'下一关';}
+  const replay=challenge.level?'重玩本关':'再洗一次';
+  $('again').querySelector('span').textContent=replay;$('again').setAttribute('aria-label',replay);
+  $('win-title').textContent=challenge.level?'第 '+challenge.level.id+' 关通过！':'洗干净啦！';
+  if(challenge.level){
+    notice(challenge.award(),true,4);
+    const next=challenge.level.id===20?'查看全部关卡':'进入第 '+(challenge.level.id+1)+' 关';
+    $('next-label').textContent=next;$('next-guest').setAttribute('aria-label',next);
+  }
   $('seek').hidden = true;
   $('recenter').hidden = true;
   dismissLesson();
@@ -478,13 +477,16 @@ function finish() {
 }
 
 function setTool(tool, silent = false) {
-  if (!['shower', 'jet', 'foam'].includes(tool)) return;
+  if (tool!==null && !['shower', 'jet', 'foam'].includes(tool)) return;
+  if(tool!==activeTool)abandon();
   if(!quiet)challenge.step(performance.now(),tool);
   activeTool = tool;
   for (const btn of document.querySelectorAll('.tools .tool')) {
     btn.setAttribute('aria-pressed', String(btn.dataset.tool === tool));
   }
-  $('cursor').dataset.tool = tool;
+  $('put-down').hidden=tool===null;
+  $('hand-text').textContent=({shower:'花洒在手 · 按住冲水，松手停',jet:'高压水柱 · 按住冲顽泥，松手停',foam:'泡泡浴 · 按住打泡，再换花洒'})[tool]||'空手 · 点动物拍拍，点下方工具拿起';
+  $('cursor').dataset.tool = tool||'hand';
   if (!quiet) sound.water(true, tool);
   if (!silent) sound.haptic(7, 30);
 }
@@ -906,7 +908,6 @@ function hint() {
   if (won || autoFinishing || !pig) return;
   if(challenge.level && !challenge.ready && remaining/total<=.045){
     const foamTask=challenge.level.task==='foam';
-    setTool(foamTask?'foam':'jet');
     notice(foamTask?'搓一团泡，再用水冲开':'用高压在身上冲一下',true,3);
     return;
   }
@@ -968,7 +969,6 @@ function hint() {
         nextHint = idx;
         targetQuat.copy(rot);
         goalZoom = 1.02;
-        if (activeTool === 'foam') setTool('jet');
         notice('✨ 已高亮锁定残泥位置！', true, 2.4);
         return;
       }
@@ -1038,7 +1038,7 @@ function press(e) {
   const finger = {x:e.clientX, y:e.clientY, startX:e.clientX, startY:e.clientY, captured:canvas.hasPointerCapture?.(e.pointerId) === true, eventAt:e.timeStamp, held:false, moved:false, multi:!!first || !!turnBarDrag};
   touches.set(e.pointerId, finger);
   armHold(e.pointerId, finger);
-  if(won){if(first){first.multi=true;lock=true;turnOwner=null;gesture=pair()}else{turnOwner=e.pointerId;finger.pet=!wantsTurn}return}
+  if(won||activeTool===null){if(first){first.multi=true;lock=true;turnOwner=null;gesture=pair()}else{turnOwner=e.pointerId;finger.pet=!wantsTurn}return}
   if (first) {
     first.multi = true;
     if (touchOwner !== null && (!quiet || toolReady(first))) {
@@ -1104,9 +1104,9 @@ function release(e) {
   const wasTurnOwner = turnOwner === e.pointerId;
 
   // Only a tap that never started the tool can pat the animal.
-  if ((wasTouchOwner || (won&&f.pet)) && e.type === 'pointerup' && !f.multi && !f.moved && quiet && e.timeStamp - f.eventAt < HOLD_MS && !autoFinishing) {
+  if ((wasTouchOwner || f.pet) && e.type === 'pointerup' && !f.multi && !f.moved && quiet && e.timeStamp - f.eventAt < HOLD_MS && !autoFinishing) {
     const r = canvas.getBoundingClientRect();
-    const h = pickAt(e.clientX - r.left,e.clientY-r.top) || (!won&&pickAt(x,y));
+    const h = pickAt(e.clientX - r.left,e.clientY-r.top) || (wasTouchOwner&&!won&&pickAt(x,y));
     if (h) {
       local.copy(h.point);
       skin.worldToLocal(local);
@@ -1220,9 +1220,13 @@ for (const btn of document.querySelectorAll('.tools .tool')) {
     if (won || autoFinishing) return;
     dismissLesson();
     sound.init();
-    setTool(btn.dataset.tool);
+    setTool(activeTool===btn.dataset.tool?null:btn.dataset.tool);
   };
 }
+$('put-down').onpointerdown=e=>{
+  if(touches.size){e.preventDefault();setTool(null)}
+};
+$('put-down').onclick=()=>setTool(null);
 $('seek').onclick = hint;
 $('recenter').onclick = recenterPose;
 $('again').onclick = () => { sound.init(); if(challenge.level)challenge.retry();else reset(); };
@@ -1307,7 +1311,7 @@ function tick(now) {
     if (finger.captured && !canvas.hasPointerCapture(pointerId)) release({pointerId, type:'lostpointercapture'});
   }
   const ownerFinger = touchOwner !== null ? touches.get(touchOwner) : null;
-  const wantsSpray=aiming && !lock && !won && !autoFinishing && !challenge.failed && toolReady(ownerFinger);
+  const wantsSpray=activeTool!==null && aiming && !lock && !won && !autoFinishing && !challenge.failed && toolReady(ownerFinger);
   challenge.step(performance.now(),wantsSpray?activeTool:null);
   const spraying=wantsSpray&&!challenge.failed;
   if (spraying) {

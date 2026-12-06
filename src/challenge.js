@@ -31,11 +31,14 @@ export function challengeBook({start,free,onFail,onMenu}){
  const highest=()=>Math.min(20,LEVELS.find(l=>!records[l.id])?.id||20);
  const map=by('order-map'),book=by('orders'),badge=by('order-badge'),hud=by('order-hud'),loss=by('order-loss');
  function draw(){
-  const level=LEVELS[index];hud.hidden=state==='free';loss.hidden=state!=='lost';
-  by('order-name').textContent=level.id+' · '+level.name;
+  const level=LEVELS[index];hud.hidden=state==='free';
+  by('free-goal').hidden=state!=='free';badge.textContent=state==='free'?'闯关挑战 ›':'切换模式 / 选关';
+  loss.hidden=state!=='lost';
+  by('order-name').textContent='第 '+level.id+' 关 · '+level.name;
   by('order-clock').textContent=clock(Math.max(0,time));
   const task=level.task==='foam'?'搓泡再冲':level.task==='jet'?'高压冲洗':'';
-  by('order-goal').textContent=(level.parts?level.parts.map(i=>['脸','耳','肚','背','尾'][i]).join('·'):'全身')+(task?' / '+(goal?'✓ ':'')+task:'');
+  by('order-goal').dataset.taskDone=String(goal);
+  by('order-goal').textContent=(task&&!goal?(level.task==='foam'?'先打泡，再用水冲开':'用高压水柱冲泥'):'洗净'+(level.parts?level.parts.map(i=>['脸','耳朵','肚子','背','尾部'][i]).join('、'):'全身'))+' · 达到 100%';
   for(const [id,left,max] of [['water',water,level.water],['foam',foam,level.foam]]){
    const el=by('supply-'+id);el.hidden=!max;if(max){el.querySelector('meter').value=Math.max(0,left/max);el.querySelector('b').textContent=Math.ceil(Math.max(0,left))}
   }
@@ -47,8 +50,12 @@ export function challengeBook({start,free,onFail,onMenu}){
   map.replaceChildren();for(const l of LEVELS){const b=document.createElement('button');b.type='button';b.dataset.level=l.id;b.disabled=l.id>highest();
    b.textContent=l.id;b.setAttribute('aria-label',l.id+' '+l.name+(records[l.id]?' 最佳 '+records[l.id]+'秒':''));
    if(records[l.id])b.className='stamped';if(l.id===highest())b.classList.add('current');
-   b.onclick=()=>launch(l.id);map.append(b)}
-  by('order-record').textContent=Object.keys(records).length+' / 20 枚汤印';
+   b.onclick=()=>state==='playing' && l.id===index+1?menu(false):launch(l.id);map.append(b)}
+  const count=Object.keys(records).length;
+  by('order-record').textContent='已通关 '+count+' / 20';
+  const play=by('play-order');play.textContent=state==='playing'?'继续第 '+(index+1)+' 关':count===20?'重玩第 20 关':(count?'继续':'开始')+'第 '+highest()+' 关';
+  play.onclick=state==='playing'?()=>menu(false):()=>launch(highest());
+  by('orders-free').textContent=state==='free'?'继续自由洗澡':'返回自由洗澡';
  }
  async function launch(id){
   if(id<1||id>highest()||state==='loading')return;index=id-1;const l=LEVELS[index];state='loading';menu(false);loss.hidden=true;
@@ -63,13 +70,13 @@ export function challengeBook({start,free,onFail,onMenu}){
   if((using==='jet'||using==='shower')&&l.water)water-=delta*(using==='jet'?1.5:1);
   using=tool;
   if(time<=0||(l.water&&water<=0)||(l.foam&&foam<=0)){
-   state='lost';using=null;by('loss-name').textContent=time<=0?'汤钟响啦':l.water&&water<=0?'水桶空啦':'泡泡用完啦';onFail();draw();
+   state='lost';using=null;by('loss-name').textContent=time<=0?'时间到了':l.water&&water<=0?'水用完了':'泡泡用完了';onFail();draw();
   }else if(Math.floor((now-delta*1000)/200)!==Math.floor(now/200))draw();
  }
  function complete(){
   if(state!=='playing')return;state='won';using=null;const l=LEVELS[index],used=Math.max(1,Math.ceil(l.seconds-time));
   records[l.id]=Math.min(records[l.id]||Infinity,used);try{localStorage.setItem(KEY,JSON.stringify(records))}catch{}
-  draw();return '第 '+l.id+' 枚汤印 · '+used+'秒 · 最佳 '+records[l.id]+'秒';
+  draw();by('order-goal').textContent='用时 '+used+' 秒 · 最佳 '+records[l.id]+' 秒';return '用时 '+used+' 秒 · 最佳 '+records[l.id]+' 秒';
  }
  badge.onclick=()=>menu(book.hidden);by('orders-close').onclick=()=>menu(false);by('orders-free').onclick=leave;
  by('order-retry').onclick=()=>launch(index+1);by('loss-free').onclick=leave;

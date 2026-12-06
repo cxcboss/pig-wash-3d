@@ -37,16 +37,16 @@ with sync_playwright() as pw:
   page.mouse.up();wait(120)
  page.locator('#order-badge').click();assert page.locator('#order-map button').count()==20
  if first==1:assert page.locator('#order-map button:enabled').count()==1;snap('map')
- page.locator(f'[data-level="{first}"]').click()
+ page.locator('#play-order' if first==1 else f'[data-level="{first}"]').click()
  for i in range(first,last+1):
-  page.wait_for_function("i=>document.querySelector('#order-name').textContent.startsWith(i+' ·') && document.querySelector('#win').hidden",arg=i)
+  page.wait_for_function("i=>document.querySelector('#order-name').textContent.startsWith('第 '+i+' 关 ·') && document.querySelector('#win').hidden",arg=i)
   began=time.monotonic();assert score()==0;goal=page.locator('#order-goal').inner_text()
-  if '搓泡' in goal:
+  if '打泡' in goal:
    for x,y in [(187,345),(148,326),(210,320)]:
     page.locator('#tool-foam').click();previous=score();charge(x,y,1500);assert score()==previous
     page.locator('#tool-shower').click();charge(x,y,1100)
-    if '✓' in page.locator('#order-goal').inner_text():break
-   assert '✓' in page.locator('#order-goal').inner_text(),('foam not rinsed',i)
+    if page.locator('#order-goal').get_attribute('data-task-done')=='true':break
+   assert page.locator('#order-goal').get_attribute('data-task-done')=='true',('foam not rinsed',i)
   if '高压' in goal:page.locator('#tool-jet').click()
   if i in [1,5,8,12,13,20]:snap('start-'+str(i))
   hints=0
@@ -54,7 +54,7 @@ with sync_playwright() as pw:
    if page.locator('#win').is_visible() or not page.locator('#seek').is_hidden():break
    if dx or dy:turn(dx,dy)
    sweep()
-   if '高压' in goal and '✓' in page.locator('#order-goal').inner_text():page.locator('#tool-shower').click()
+   if '高压' in goal and page.locator('#tool-jet').get_attribute('aria-pressed')=='true' and page.locator('#order-goal').get_attribute('data-task-done')=='true':page.locator('#tool-shower').click()
    if page.locator('#order-loss').is_visible():raise Exception(('lost',i,score()))
   while not page.locator('#win').is_visible() and hints<44:
    if page.locator('#order-loss').is_visible():raise Exception(('lost',i,score()))
