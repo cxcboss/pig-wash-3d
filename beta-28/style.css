@@ -1,0 +1,440 @@
+*{box-sizing:border-box}
+:root{
+ --bath-paper:#f5e2b5;--bath-wood:#e5bf83;--bath-mint:#79c6ad;--bath-ink:#513817;
+ --s4:4px;--s8:8px;--s12:12px;--s16:16px;--z-order-shade:299;--z-order-dialog:300;
+ --motion-touch:cubic-bezier(.2,0,0,1);
+}
+html,body{
+  width:100%;height:100%;margin:0;overflow:hidden;
+  background:#9ed8ce;color:#fff5d0;
+  font-family:"Noto Sans CJK SC","PingFang SC","Microsoft Yahei",sans-serif;
+  -webkit-touch-callout:none;
+}
+#stage{position:fixed;inset:0;overflow:hidden;isolation:isolate}
+#view{
+  display:block;width:100%;height:100%;
+  touch-action:none;user-select:none;-webkit-user-select:none;
+  -webkit-tap-highlight-color:transparent;cursor:crosshair;
+}
+button{
+  color:inherit;font:inherit;border:0;padding:0;background:none;
+  cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+}
+button:focus-visible{outline:3px dashed #fff1ae;outline-offset:2px;border-radius:18px}
+button img{
+  width:100%;height:100%;object-fit:contain;
+  user-select:none;pointer-events:none;-webkit-user-drag:none;
+}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* === 左上角 HUD 集群（右上角 100% 留空给微信/抖音小游戏胶囊） === */
+.hud-tl{
+  position:absolute;
+  top:max(12px,env(safe-area-inset-top));
+  left:max(12px,env(safe-area-inset-left));
+  display:flex;align-items:flex-start;gap:8px;
+  z-index:10;pointer-events:none;
+  max-width:calc(100vw - 116px);
+}
+.hud-tl > *{pointer-events:auto}
+
+/* 洁净度玻璃药水瓶 */
+.track{
+  position:relative;flex:none;width:62px;height:76px;
+  pointer-events:none;filter:drop-shadow(0 3px 3px #463f4155);
+}
+.bottle{position:absolute;inset:0;transform:rotate(-6deg)}
+.cork{
+  position:absolute;top:1px;left:20px;width:23px;height:14px;
+  border-radius:5px 5px 4px 4px;border:2px solid #936735;
+  background:#d49e5a;
+  box-shadow:inset 0 3px #ffdc92;
+}
+.glass{
+  position:absolute;inset:12px 2px 3px;
+  border:3px solid #4d8b83;border-radius:49% 48% 41% 43% / 53% 54% 38% 39%;
+  overflow:hidden;
+  background:#deedbc;
+  box-shadow:inset -3px -4px 0 #507f7138,inset 2px 3px 0 #fffbd8b3,0 1px 0 #fcffd9;
+}
+.glass:after{
+  content:"";position:absolute;inset:2px;border-radius:inherit;
+  box-shadow:inset 0 -3px 2px #33878e4f,inset 2px 2px 0 #ffffdd80;pointer-events:none;
+}
+.bottle:before{
+  content:"";position:absolute;top:11px;left:15px;width:31px;height:8px;
+  background:#b3ccad;
+  border:2px solid #769888;border-radius:6px;z-index:2;
+}
+.liquid{
+  position:absolute;left:-5%;right:-5%;bottom:-4%;
+  height:calc(14% + var(--amount,0)*.86%);
+  background:#58c6b2;
+  border-top:3px solid #bbf1c9;border-radius:50% 50% 0 0 / 5px 5px 0 0;
+  transition:height .24s ease-out;transform:rotate(4deg);
+}
+.shine{
+  position:absolute;left:11px;top:24px;width:7px;height:15px;
+  border-radius:100%;background:#fffde6b3;transform:rotate(25deg);
+}
+#percent{
+  position:absolute;inset:0;display:flex;justify-content:center;align-items:center;
+  padding-top:4px;color:#285e60;font:900 23px/1 ui-rounded,"Trebuchet MS",sans-serif;
+  text-shadow:0 1px #fff5c4;letter-spacing:-1px;transform:rotate(6deg);
+}
+#percent small{font-size:10px;align-self:center;margin:4px 0 0 1px;letter-spacing:0}
+
+/* 顶部快捷按钮组（换动物 + 声音铃铛，紧靠药水瓶右侧，完全避开右上角胶囊） */
+.top-actions{
+  display:flex;align-items:center;gap:6px;margin-top:8px;
+}
+#guests{
+  display:flex;align-items:center;gap:5px;
+  padding:6px 10px 7px;min-height:36px;
+  background:#e5bf83;
+  border:1.5px solid #8f6a40;border-bottom:3px solid #835f38;
+  border-radius:15px 10px 15px 10px;
+  color:#4f3c29;font-size:13px;font-weight:900;
+  box-shadow:1px 3px 5px #385a4c40;
+  transition:transform .14s;
+}
+#guests:active{transform:scale(.94)}
+#guests em{font-style:normal;white-space:nowrap}
+#guests .paw{
+  display:block;width:12px;height:9px;border-radius:55% 55% 40% 40%;
+  background:#6e4f2f;position:relative;margin-top:3px;flex:none;
+}
+#guests .paw:before{
+  content:"";position:absolute;top:-4px;left:1px;width:3px;height:4px;
+  border-radius:50%;background:#6e4f2f;box-shadow:4px -2px #6e4f2f,8px 0 #6e4f2f;
+}
+
+.charm{
+  position:relative;width:42px;height:44px;flex:none;
+  filter:drop-shadow(1px 3px 2px #40492d50);transform:rotate(7deg);
+}
+.charm img{transition:transform .16s}
+.charm:active img{transform:rotate(-14deg)}
+.charm[aria-pressed=false]{filter:saturate(.5) drop-shadow(1px 2px 2px #48524055)}
+.charm[aria-pressed=false] i{
+  position:absolute;left:14%;top:46%;width:74%;height:3.5px;border-radius:3px;
+  background:#914d3b;transform:rotate(-50deg);box-shadow:0 1px #ffdbac;
+}
+
+/* 换动物抽屉（左上展开，4 只预加载 <img> 零闪白） */
+#choices{
+  position:absolute;left:68px;top:52px;z-index:20;
+  display:grid;grid-template-columns:repeat(4,minmax(54px,1fr));gap:5px;
+  padding:7px;background:#b38c5a;border:2px solid #8f6b3e;
+  border-radius:18px;box-shadow:0 6px 14px #2c4a3d66;
+  animation:popIn .16s ease-out;
+}
+#choices button{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  min-width:54px;padding:4px 4px 5px;border-radius:12px;
+  background:#edd3ab;color:#513e2c;font-size:11px;font-weight:900;
+  transition:transform .12s,background .15s;
+}
+#choices button:active{transform:scale(.93)}
+#choices button img{width:42px;height:42px;display:block;flex:none}
+#choices button span{line-height:1.1;white-space:nowrap}
+#choices button[aria-pressed=true]{
+  background:#fff2bf;box-shadow:inset 0 0 0 2px #cf9848;
+}
+
+/* === 左侧快捷列（找残泥 & 自动回正） === */
+.hud-left{
+  position:absolute;
+  left:max(14px,env(safe-area-inset-left));
+  top:calc(max(12px,env(safe-area-inset-top)) + 86px);
+  display:flex;flex-direction:column;gap:8px;
+  z-index:9;
+}
+.side-btn{
+  position:relative;width:58px;height:62px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  filter:drop-shadow(1px 4px 3px #3a4f4056);
+  animation:popIn .22s cubic-bezier(.22,1.25,.36,1);
+  transition:transform .14s;
+}
+.side-btn:active{transform:scale(.90)}
+.side-btn img{width:46px;height:46px;display:block}
+.side-btn span{
+  display:block;margin-top:-4px;font-size:12px;font-weight:900;line-height:1.1;
+  letter-spacing:.04em;color:#fff6d6;
+  text-shadow:0 2px 1px #554c3d,-1px -1px #5c5342,1px -1px #5c5342,-1px 1px #5c5342,1px 1px #5c5342;
+}
+.side-btn.seek img{animation:bob 2.2s ease-in-out infinite}
+
+/* === 通用描边字效 === */
+.tool span,#lesson span,#notice{
+  font-size:14px;font-weight:900;line-height:1.24;letter-spacing:.06em;
+  color:#fff6d6;
+  text-shadow:0 2px 1px #5d5444,-1px -1px #635b47,1px -1px #635b47,-1px 1px #635b47,1px 1px #635b47;
+}
+
+/* === 部位洗净与多巴胺提示横幅 === */
+#notice{
+  position:absolute;left:50%;top:calc(max(12px,env(safe-area-inset-top)) + 64px);
+  transform:translateX(-50%);pointer-events:none;white-space:nowrap;
+  padding:5px 14px;border-radius:999px;
+  background:#2e6863eb;
+  border:1.5px solid #ffebb3cc;
+  box-shadow:0 4px 12px #1f474252;
+  font-size:13px;z-index:12;
+}
+#notice:empty{display:none}
+#notice.celebrate{
+  background:#cf9354;
+  border-color:#fff5c4;
+  font-size:14px;
+  animation:toastPop .36s cubic-bezier(.22,1.35,.36,1);
+}
+
+/* === 触控冲水准星（按道具变色） === */
+#cursor{
+  position:absolute;width:28px;height:28px;pointer-events:none;margin:-14px;
+  border:2px solid #fffae4;border-radius:50%;
+  box-shadow:0 0 0 1.5px #4b8582a8,inset 0 0 0 1px #4b858288;
+  z-index:8;
+}
+#cursor:after{
+  content:"";position:absolute;width:4px;height:4px;border-radius:50%;
+  background:#fff9db;left:10px;top:10px;
+}
+#cursor[data-tool=jet]{
+  width:22px;height:22px;margin:-11px;
+  border-color:#a8f7ff;box-shadow:0 0 10px #5ce8ffaa,0 0 0 1.5px #1f6f82cc;
+}
+#cursor[data-tool=jet]:after{left:7px;top:7px;background:#e4feff}
+#cursor[data-tool=foam]{
+  width:34px;height:34px;margin:-17px;
+  border-color:#ffe3f3;border-style:dashed;
+  box-shadow:0 0 10px #ffd2ec99;
+}
+#cursor[data-tool=foam]:after{left:13px;top:13px;background:#fff4fb}
+
+/* === PowerWash 找残泥持续锁定目标圈（不受冲水与旋转干扰） === */
+#target-ring{
+  position:absolute;width:54px;height:54px;margin:-27px;pointer-events:none;z-index:9;
+  border:3px solid #ffe05c;border-radius:50%;
+  box-shadow:0 0 14px 3px #ffbe26cc,inset 0 0 8px #ffe46b99;
+  animation:targetPulse 1.05s ease-in-out infinite;
+}
+#target-ring i{
+  position:absolute;inset:10px;border:2px dashed #fff7cc;border-radius:50%;
+  animation:spinSlow 4s linear infinite;
+}
+
+/* === 底部操作坞：单拇指滑动转身条 + 三道具托盘 === */
+#dock{
+  position:absolute;left:50%;
+  bottom:max(clamp(10px,2.4vh,26px),env(safe-area-inset-bottom));
+  transform:translateX(-50%);
+  display:flex;flex-direction:column;align-items:center;gap:8px;
+  z-index:10;width:min(360px,calc(100vw - 24px));
+  pointer-events:none;
+}
+#dock > *{pointer-events:auto}
+
+/* 单拇指滑动转身条 */
+#turn-bar{
+  position:relative;width:min(238px,66vw);height:32px;
+  border-radius:999px;
+  background:#497e73c9;
+  border:1.5px solid #d9f3de99;
+  box-shadow:0 3px 10px #2549424d,inset 0 1px 2px #ffffff44;
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 10px;touch-action:none;user-select:none;cursor:ew-resize;
+}
+#turn-bar .arrow{
+  font-size:17px;font-weight:900;color:#fff6cecc;line-height:1;pointer-events:none;
+}
+#turn-bar .rail-dots{
+  position:absolute;left:24px;right:24px;top:50%;height:4px;margin-top:-2px;
+  background-image:none;border-bottom:2px dotted #fff5cb66;
+  background-size:12px 4px;pointer-events:none;
+}
+#turn-bar .knob{
+  position:absolute;left:50%;top:50%;
+  transform:translate(calc(-50% + var(--dx,0px)),calc(-50% + var(--dy,0px)));
+  height:24px;padding:0 12px;border-radius:999px;
+  background:#ffe2a3;
+  border:1.5px solid #9e6e36;
+  box-shadow:0 2px 5px #2e48425e,inset 0 1px #fffbe3;
+  display:flex;align-items:center;justify-content:center;
+  pointer-events:none;transition:transform .12s ease-out;
+}
+#turn-bar.active .knob{transition:none;background:#ffebbb}
+#turn-bar .knob span{
+  font-size:11px;font-weight:900;color:#573d22;letter-spacing:.05em;white-space:nowrap;
+}
+
+/* 底部三道具按钮组 */
+.tools,#win{
+  display:flex;align-items:flex-end;justify-content:center;
+  gap:clamp(12px,3.6vw,34px);
+}
+#win{
+  position:absolute;left:50%;
+  bottom:max(clamp(12px,3.4vh,34px),env(safe-area-inset-bottom));
+  transform:translateX(-50%);z-index:11;
+  gap:clamp(20px,5vw,44px);
+}
+.tool{
+  position:relative;isolation:isolate;
+  width:clamp(76px,10.6vh,104px);height:clamp(80px,11.2vh,108px);
+  transition:transform .16s;filter:drop-shadow(0 4px 3px #37594a60);
+}
+.tool img{
+  position:absolute;left:4%;top:-4%;width:92%;height:92%;
+  transition:transform .22s,filter .22s;
+}
+.tool span{
+  position:absolute;bottom:0;left:0;width:100%;
+  font-size:clamp(12px,1.65vh,15px);letter-spacing:.06em;white-space:nowrap;
+}
+.tool i{
+  position:absolute;width:78%;left:11%;bottom:10%;height:22%;border-radius:50%;
+  background:#c4f1d339;
+  border:1.5px solid #dbf6cd88;box-shadow:0 0 0 3px #a6ddc144;
+}
+.tool[aria-pressed=true] i,#again i,#next-guest i{
+  border:2px solid #ffe893;
+  box-shadow:0 0 0 3px #fff3af66,0 0 16px 4px #fff4b378;
+}
+.tool[aria-pressed=true] img{transform:translateY(-5%) scale(1.04) rotate(-3deg)}
+.tool[aria-pressed=false] img{filter:saturate(.80) brightness(.94);transform:scale(.92)}
+.tool:hover img{transform:translateY(-6%) scale(1.04) rotate(-3deg)}
+.tool:active{transform:scale(.91)}
+#again,#next-guest{width:clamp(94px,12.2vh,118px);height:clamp(96px,12.5vh,120px)}
+#again img,#next-guest img{animation:bob 2.5s ease-in-out infinite}
+#next-guest img{animation-delay:.35s}
+
+/* 新手轻引导 */
+#lesson{
+  position:absolute;left:50%;
+  bottom:calc(max(clamp(10px,2.4vh,26px),env(safe-area-inset-bottom)) + 132px);
+  transform:translateX(-50%);pointer-events:none;white-space:nowrap;
+  display:flex;align-items:center;gap:6px;
+  padding:5px 12px;border-radius:999px;
+  background:#285f5cb8;border:1px solid #d9f8e688;
+  animation:appear .25s ease-out;z-index:11;
+}
+#lesson b{
+  display:block;position:relative;width:17px;height:19px;flex:none;
+  animation:point 1s ease-in-out infinite;
+}
+#lesson b:before{
+  content:"";position:absolute;left:5px;top:1px;width:7px;height:11px;border-radius:6px;
+  background:#fff7cd;box-shadow:0 1px 2px #546b51;transform:rotate(-17deg);
+}
+#lesson b:after{
+  content:"";position:absolute;left:0;top:8px;width:15px;height:8px;
+  border:1.5px solid #fff7ce;border-radius:50%;box-shadow:0 1px 1px #597859;
+}
+#lesson.swipe b{animation:slide 1.15s ease-in-out infinite}
+
+@keyframes slide{50%{transform:translateX(-6px) rotate(-10deg)}}
+@keyframes point{50%{transform:translate(-3px,2px) scale(.93)}}
+@keyframes appear{from{opacity:0;transform:translate(-50%,6px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes popIn{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:scale(1)}}
+@keyframes toastPop{0%{opacity:0;transform:translate(-50%,8px) scale(.86)}60%{opacity:1;transform:translate(-50%,-2px) scale(1.06)}100%{opacity:1;transform:translate(-50%,0) scale(1)}}
+@keyframes bob{50%{transform:translateY(-4px)}}
+@keyframes targetPulse{0%,100%{transform:scale(.92);opacity:.92}50%{transform:scale(1.12);opacity:1}}
+@keyframes spinSlow{to{transform:rotate(360deg)}}
+
+/* 小屏手机精准适配（360px~400px 竖屏） */
+@media(max-width:410px){
+  .track{transform:scale(.88);transform-origin:top left}
+  .hud-tl{gap:4px}
+  #guests{padding:5px 8px 6px;font-size:12px}
+  .charm{width:38px;height:40px}
+  #choices{left:0;top:76px;grid-template-columns:repeat(4,minmax(56px,1fr));gap:4px;padding:6px}
+  #choices button{min-width:52px}
+  #choices button img{width:38px;height:38px}
+  .hud-left{top:calc(max(12px,env(safe-area-inset-top)) + 78px)}
+  .side-btn{width:52px;height:56px}
+  .side-btn img{width:40px;height:40px}
+}
+
+/* 横屏矮屏适配 */
+@media(max-height:460px){
+  .track{transform:scale(.74);transform-origin:top left}
+  .hud-left{top:68px;flex-direction:row}
+  #dock{
+    left:auto;right:12px;bottom:8px;transform:none;width:auto;
+    align-items:flex-end;gap:6px;
+  }
+  #turn-bar{width:176px;height:28px}
+  .tools{gap:8px}
+  .tool{width:64px;height:68px}
+  .tool span{font-size:11px}
+  #notice{top:10px}
+  #lesson{bottom:10px}
+}
+
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+#order-badge,#orders button,#order-loss button{font-weight:800;color:#624424}
+#order-badge{position:absolute;right:max(12px,env(safe-area-inset-right));top:72px;border:2px solid #9c7948;border-radius:12px 8px 13px 8px;padding:5px 9px;background:#e5bf83;box-shadow:0 3px #866340;font-size:13px;z-index:12}
+#orders,#order-loss{position:absolute;z-index:var(--z-order-dialog);background:var(--bath-paper);border:3px solid #b18c57;color:#654b38;border-radius:17px 9px 19px 11px;box-shadow:0 4px 0 #8e7354,0 8px 24px #39301b44}
+#order-shade{position:absolute;inset:0;z-index:var(--z-order-shade);background:#21383055;touch-action:none}
+#orders{top:clamp(76px,16dvh,132px);right:var(--s12);width:min(308px,calc(100vw - 24px));max-height:calc(100dvh - clamp(76px,16dvh,132px) - 16px);overflow-y:auto;overscroll-behavior:contain;padding:var(--s12)}
+#orders header{display:flex;align-items:center;justify-content:space-between;font-size:18px}#orders-close{min-width:44px;min-height:44px;font-size:24px}#order-record{font-size:12px;font-variant-numeric:tabular-nums}
+#order-map{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin:10px 0}
+#order-map button{min-height:44px;font-variant-numeric:tabular-nums;border-radius:50%;aspect-ratio:1;border:2px dashed #ba8f60;background:#f9e2ad;font:800 16px ui-rounded,sans-serif}#order-map button:disabled{opacity:.48}#order-map .current{background:#64b9ab;color:#fff6d8;border:2px solid #568e7b}#order-map .stamped{background:#deb082;border:2px solid #a9684a;color:#733c2d}
+#orders-free,#order-loss button{padding:5px 11px;border-radius:11px;background:#fff1cd;border:1px solid #ba915e}
+#order-hud{position:absolute;right:10px;top:110px;text-align:right;pointer-events:none;font-size:12px;font-weight:800;color:#514836;text-shadow:0 1px 2px #fffbe9,1px 0 #fff1cd;z-index:6}
+#order-hud span,#order-hud b{display:block}#order-hud time{font:800 20px ui-rounded,sans-serif}#order-hud span b{display:inline}#order-hud meter{width:47px;height:9px}
+#order-loss{z-index:18;bottom:20%;left:50%;transform:translateX(-50%);padding:12px;white-space:nowrap}#free-goal{position:absolute;right:12px;top:124px;text-align:right;color:#324a3d;font-size:13px;text-shadow:0 1px 3px #fff8dc;pointer-events:none}
+#free-goal b,#free-goal span{display:block}
+#hand-status{display:flex;align-items:center;gap:8px;background:#234d48ed;color:#fff7d7;border-radius:16px;padding:4px 5px 4px 11px;font-size:12px;font-weight:700}
+#put-down,#play-order{background:#ffe6ac;color:#553b23;border-radius:12px;font-weight:800}
+#put-down{min-height:32px;padding:3px 12px}
+#play-order{display:block;width:100%;padding:9px;margin-top:5px;border:2px solid #aa7944;box-shadow:0 2px #a07548}
+#win-title{position:absolute;bottom:100%;left:0;right:0;text-align:center;color:#fff5cf;text-shadow:0 2px 3px #345446;font-size:20px;white-space:nowrap;pointer-events:none}
+#next-guest span{border-radius:16px;background:#285e51;color:#fff4ce;padding:4px 2px;box-shadow:0 2px #18483c}
+#stage.clean #hand-status,#stage.clean #free-goal,#stage.clean #order-clock,#stage.clean #notice{display:none}
+@media(min-height:451px){#notice{top:calc(max(12px,env(safe-area-inset-top)) + 157px);max-width:calc(100vw - 18px);font-size:12px}}
+#stage.clean #win-title{bottom:calc(100% + 40px)}
+#stage.clean #turn-bar{transform:translateY(-22px)}
+#order-badge{min-height:44px}
+#order-hud{max-width:78vw;top:114px}
+@media(max-height:450px){#free-goal{top:90px}#orders{max-height:calc(100% - 24px);overflow-y:auto}#order-map{gap:3px}#hand-status{font-size:11px}}
+#order-loss b{display:block;text-align:center;margin-bottom:9px}
+@media(max-width:300px){#order-map{grid-template-columns:repeat(4,minmax(0,1fr))}}
+#choices{grid-template-columns:repeat(4,minmax(42px,1fr));max-width:calc(100vw - 24px)}#choices button span{white-space:nowrap;font-size:10px}
+#stage.clean #dock .tools{visibility:hidden;pointer-events:none}#stage.clean #turn-bar{pointer-events:auto}
+@media(max-height:450px){#orders{top:15px;width:240px}#order-hud{top:85px}#order-badge{top:46px}}
+#order-hud{top:124px;max-width:78vw}
+#order-map{grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--s8)}
+#order-map button:nth-child(n+21):not(.stamped):not(.current){background:#e7e3b9}
+#cursor[data-surface=pool],#cursor[data-surface=stone],#cursor[data-surface=solid]{opacity:.64}
+#order-badge,#orders button,#order-loss button,#put-down{transition:transform .14s var(--motion-touch),opacity .14s var(--motion-touch)}
+#order-badge:active:not(:disabled),#orders button:active:not(:disabled),#order-loss button:active:not(:disabled),#put-down:active{transform:scale(.97);opacity:.86}
+#put-down,#orders-free,#order-loss button,#play-order{min-height:44px}
+@media(max-width:300px){#order-map{grid-template-columns:repeat(4,minmax(0,1fr))}}
+#choices{grid-template-columns:repeat(4,minmax(42px,1fr));max-width:calc(100vw - 24px)}
+#choices button span{white-space:nowrap;font-size:10px}
+@media(max-height:450px){
+ #orders{top:var(--s12);width:min(392px,calc(100vw - 24px));max-height:calc(100dvh - 24px)}
+ #order-map{grid-template-columns:repeat(7,minmax(0,1fr))}
+ #order-badge{top:48px}
+ #order-hud,#free-goal{top:96px}
+}
+@media(hover:hover){#orders button:hover:not(:disabled),#order-badge:hover{filter:brightness(1.06)}}
+
+/* During an actual overlap with the held tool, retain the numeric readout
+   without putting its non-interactive glass ornament over the nozzle. */
+.track[data-grip-clear]{filter:none}
+.track[data-grip-clear] .bottle{opacity:0}
+#grip-score-compact{
+ position:absolute;top:0;left:0;z-index:11;pointer-events:none;
+ width:50px;height:24px;border-radius:var(--r6,6px);
+ display:grid;place-items:center;background:var(--bath-paper);color:var(--bath-ink);
+ border:1px solid var(--bath-ink);font:900 14px/1 ui-rounded,"Trebuchet MS",sans-serif;
+ font-variant-numeric:tabular-nums;white-space:nowrap;
+}
